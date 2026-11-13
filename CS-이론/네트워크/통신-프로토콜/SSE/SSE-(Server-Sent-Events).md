@@ -98,67 +98,11 @@ data: {"user":"wsnam","msg":"hi"}
 
 ## 브라우저 클라이언트
 
-```javascript
-const es = new EventSource("/events");
+JavaScript `EventSource` 는 별도 라이브러리 없이 표준 API로 사용 가능. 일반 HTTP 요청처럼 쿠키·JWT를 그대로 포함해 전송되고, 끊기면 자동 재연결한다(3초 뒤, `retry:` 로 조정 가능). 브라우저당 HTTP/1.1에서는 도메인당 **동시 6개 연결 제한**이 있지만, HTTP/2에서는 거의 해소된다.
 
-// 기본 이벤트
-es.onmessage = (e) => console.log("msg:", e.data);
+## 서버 구현
 
-// 커스텀 이벤트
-es.addEventListener("update", (e) => {
-    console.log("update:", JSON.parse(e.data));
-});
-
-es.onerror = (e) => console.log("error or closed");
-
-// 수동 종료
-es.close();
-```
-
-- 끊기면 자동 재연결 — 대략 3초 뒤 (`retry:` 로 조정 가능)
-- 브라우저당 **동시 6개 제한** (HTTP/1.1 기준) — HTTP/2에서는 거의 해소
-
-## Java/Spring 서버 예시
-
-Spring MVC/WebFlux 모두 SSE를 기본 지원.
-
-### MVC — `SseEmitter`
-
-```java
-@GetMapping(value = "/events", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
-public SseEmitter stream() {
-    SseEmitter emitter = new SseEmitter(0L);  // 0 = 무제한 타임아웃
-    executor.submit(() -> {
-        try {
-            for (int i = 0; i < 10; i++) {
-                emitter.send(SseEmitter.event()
-                    .id(String.valueOf(i))
-                    .name("update")
-                    .data("tick " + i));
-                Thread.sleep(1000);
-            }
-            emitter.complete();
-        } catch (Exception e) {
-            emitter.completeWithError(e);
-        }
-    });
-    return emitter;
-}
-```
-
-### WebFlux — `Flux<ServerSentEvent>`
-
-```java
-@GetMapping(value = "/events", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
-public Flux<ServerSentEvent<String>> stream() {
-    return Flux.interval(Duration.ofSeconds(1))
-        .map(i -> ServerSentEvent.<String>builder()
-            .id(String.valueOf(i))
-            .event("update")
-            .data("tick " + i)
-            .build());
-}
-```
+Spring Framework 및 대부분의 웹 프레임워크가 SSE를 기본 지원한다. Spring MVC는 `SseEmitter`, WebFlux는 `Flux<ServerSentEvent>` 형태로 사용하면 된다. 특히 비동기 스택(WebFlux, Vert.x, Node.js 등)을 쓸 때 **연결 수 관리가 용이**하다.
 
 ## 대표 사용처
 
@@ -177,12 +121,32 @@ public Flux<ServerSentEvent<String>> stream() {
 | HTTP/1.1 | 브라우저당 도메인별 6개 |
 | HTTP/2/3 | 사실상 제한 없음 (멀티플렉싱) |
 
-## 한계
+## 한계와 실전 주의사항
+
+### 프로토콜 한계
 
 - **단방향** — 클라이언트가 보내려면 별도 HTTP 요청 필요
 - **텍스트 전용** — 바이너리는 base64
 - **일부 레거시 브라우저 미지원** (IE는 폴리필 필요)
-- **프록시 버퍼링** — Nginx 등 일부 프록시는 응답을 버퍼링해 이벤트가 즉시 안 감 → `X-Accel-Buffering: no` 헤더 또는 프록시 설정 필요
+
+### 인프라 구성의 어려움
+
+**프록시 버퍼링** — Nginx, Apache 등 일부 프록시는 응답을 버퍼링해 이벤트가 즉시 클라이언트에 전달되지 않는다. 해결 방법:
+- Nginx: `proxy_buffering off;`, `proxy_read_timeout 24h;` 설정
+- Apache: `SSLSessionCacheTimeout` 및 버퍼링 비활성화
+- 또는 `X-Accel-Buffering: no` 헤더로 프록시에 강제
+
+**타임아웃** — ALB(Application Load Balancer), ELB 같은 로드밸런서는 유휴 연결을 일정 시간 후 끊는다(보통 60초). SSE는 장기 연결이므로 **주기적 하트비트(주석 라인)**를 전송해 연결을 유지해야 한다.
+
+```
+: heartbeat\n\n
+```
+
+**연결 수 관리** — SSE는 장기 연결을 열어두므로 서버의 스레드 또는 커넥션 풀이 부족해지면 새 연결을 받지 못한다. 전통 스레드 기반(MVC + SseEmitter)은 100~1000 동시 연결 정도가 한계. 수만 개 연결이 필요하면 **비동기 스택(WebFlux, Vert.x, Node.js 등) 필수**.
+
+**재연결과 중복 방지** — 클라이언트가 끊겼을 때 `Last-Event-ID` 헤더로 재연결하면, 서버는 그 ID 이후의 이벤트를 다시 보내야 한다. 하지만 구현이 잘못되면 중복 전송(같은 이벤트 2회) 또는 누락이 생길 수 있다. 특히 여러 서버의 로드밸런싱 환경에서는 **이벤트 ID의 일관성을 보장하는 메커니즘**(예: 중앙 이벤트 로그)이 필요하다.
+
+**인증** — 일반 HTTP와 동일하게 쿠키·JWT 토큰이 작동하지만, SSE는 초기 연결 후 **인증 정보 갱신이 어렵다**. 예를 들어 중간에 JWT 토큰이 만료되어도 서버는 모른다. 해결 방법은 서버가 주기적으로 인증을 검증하거나, 클라이언트가 재연결 시마다 새 인증을 포함시키는 것.
 
 ## 폴링·WebSocket과의 비교
 
@@ -194,14 +158,6 @@ public Flux<ServerSentEvent<String>> stream() {
 | **WebSocket** | **양방향** | 낮음 | 낮음 | 중간 |
 
 자세한 비교는 [../SSE vs WebSocket 비교.md](../SSE-vs-WebSocket-비교.md) 참고.
-
-## 백엔드 개발자 실무 포인트
-
-- **Nginx 프록시 앞단** — `proxy_buffering off;`, `proxy_read_timeout 24h;` 필수
-- **타임아웃** — 로드밸런서(ALB, ELB 등) 유휴 타임아웃을 넘지 않도록 하트비트(주석 라인) 주기 전송
-- **연결 수 관리** — SSE는 장기 연결이므로 서버 스레드/커넥션 풀 한계 주의 (WebFlux 같은 비동기 스택 권장)
-- **재연결 + `Last-Event-ID`** 처리 — 끊김 복구 시 중복/누락 없도록 서버가 ID 기준 이벤트 재전송
-- **인증** — 일반 HTTP와 동일. 쿠키·JWT 그대로 동작 (WebSocket은 초기 핸드셰이크만 HTTP라 별도 처리 필요)
 
 ## 관련 문서
 
