@@ -142,22 +142,22 @@ const SC = {
       const req = el("g", {});
       el("text", {x: 0, y: 0, "font-size": "16px", "text-anchor": "middle"}, req, "📤");
       place(req, POS.listener);
-      await tween(req, POS.listener, {x: 600, y: 100}, 800);
+      await tween(req, POS.listener, POS.broadcaster, 900);
       req.remove();
 
-      // 응답 (200 OK)
-      say("방송국", "요청 수락 (HTTP 200 OK)", "Content-Type: text/event-stream");
+      // 응답 헤더 (200 OK) - 한 번만
+      say("방송국", "수락 (200 OK + text/event-stream)", "연결 수립");
       const res = el("g", {});
       el("text", {x: 0, y: 0, "font-size": "16px", "text-anchor": "middle"}, res, "✅");
       place(res, POS.broadcaster);
-      await tween(res, POS.broadcaster, {x: 600, y: 150}, 800);
+      await tween(res, POS.broadcaster, POS.listener, 900);
       res.remove();
 
       // 신호선 초록색 (연결) - 점선 → 실선
       S.signalLine.setAttribute('stroke', '#4CAF50');
       S.signalLine.setAttribute('stroke-dasharray', '0');
       S.signalLine.setAttribute('opacity', '1');
-      say("청취자", "연결 유지 시작", "HTTP keep-alive");
+      say("청취자", "연결 열음 (수신 대기)", "더 이상 요청 없음");
       await sleep(600);
 
       // 이벤트 1: 방송국 → 청취자
@@ -204,13 +204,13 @@ const SC = {
       const req = el("g", {});
       el("text", {x: 0, y: 0, "font-size": "16px", "text-anchor": "middle"}, req, "📤");
       place(req, POS.listener);
-      await tween(req, POS.listener, {x: 600, y: 100}, 600);
+      await tween(req, POS.listener, POS.broadcaster, 700);
       req.remove();
 
       S.signalLine.setAttribute('stroke', '#4CAF50');
       S.signalLine.setAttribute('stroke-dasharray', '0');
       S.signalLine.setAttribute('opacity', '1');
-      say("방송국", "수락 (200 OK)", "연결 시작");
+      say("방송국", "수락 (200 OK)", "단방향 스트림 시작");
       await sleep(600);
 
       // 이벤트 1, 2 받기
@@ -259,13 +259,13 @@ const SC = {
       const req = el("g", {});
       el("text", {x: 0, y: 0, "font-size": "16px", "text-anchor": "middle"}, req, "📤");
       place(req, POS.listener);
-      await tween(req, POS.listener, {x: 600, y: 100}, 600);
+      await tween(req, POS.listener, POS.broadcaster, 700);
       req.remove();
 
       S.signalLine.setAttribute('stroke', '#4CAF50');
       S.signalLine.setAttribute('stroke-dasharray', '0');
       S.signalLine.setAttribute('opacity', '1');
-      say("방송국", "수락 (200 OK)", "연결 시작");
+      say("방송국", "수락 (200 OK)", "단방향 연결 수립");
       await sleep(600);
 
       say("방송국", "뉴스 1번", "id: 1");
