@@ -1,0 +1,366 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Server-Sent Events (SSE) — 라디오 방송 비유로</title>
+<style>
+:root{
+  --bg:#f4f5f7;--panel:#fff;--ink:#1d2330;--sub:#5d6678;--line:#e1e5eb;--floor:#fafbfc;--chip:#eef1f6;
+  --ok:#2fb67c;--bad:#e5484d;--warn:#f5a524;--run:#4d8ff0;--idle:#b8c0cc;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){--bg:#111419;--panel:#1a1e26;--ink:#e6e9ef;--sub:#9aa3b2;--line:#2b313c;--floor:#161a21;--chip:#242a35;--idle:#4a5260}
+}
+:root[data-theme="dark"]{--bg:#111419;--panel:#1a1e26;--ink:#e6e9ef;--sub:#9aa3b2;--line:#2b313c;--floor:#161a21;--chip:#242a35;--idle:#4a5260}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.55 -apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo",sans-serif}
+header{padding:14px 20px 6px}
+h1{font-size:19px;margin:0 0 3px}
+.lead{margin:0;color:var(--sub);font-size:13px}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:6px 20px}
+button{font:inherit;border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:8px;padding:6px 12px;cursor:pointer}
+button:hover{border-color:var(--sub)}
+button.on{background:var(--warn);border-color:var(--warn);color:#1d2330}
+button:disabled{opacity:.45;cursor:default}
+label{font-size:13px;color:var(--sub);display:flex;align-items:center;gap:6px}
+.wrap{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:12px;padding:6px 20px 20px}
+@media (max-width:1100px){.wrap{grid-template-columns:1fr}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.card h2{margin:0;font-size:13px;color:var(--sub);font-weight:600;padding:9px 14px;border-bottom:1px solid var(--line)}
+#now{padding:12px 14px;min-height:96px}
+#now .who{display:inline-block;font-size:12px;padding:1px 8px;border-radius:999px;background:var(--chip);color:var(--sub);margin-right:6px}
+#now .txt{font-size:15px;font-weight:600}
+#feed{max-height:330px;overflow:auto;padding:6px 14px;font-size:12.5px}
+#feed div{padding:4px 0;border-bottom:1px dashed var(--line)}
+#feed .who{color:var(--sub);font-size:11.5px;margin-right:4px}
+svg{width:100%;height:auto;display:block;background:var(--floor)}
+svg text{font-family:-apple-system,"Apple SD Gothic Neo",sans-serif}
+.map td,.map th{font-size:12.5px;padding:5px 12px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+.map th{color:var(--sub);font-weight:500;white-space:nowrap}
+table{border-collapse:collapse;width:100%}
+#scdesc{color:var(--sub);font-size:13px;padding:0 20px}
+</style>
+</head>
+<body>
+<header>
+  <h1>Server-Sent Events (SSE) — 라디오 방송 비유로</h1>
+  <p class="lead">청취자(클라이언트)가 라디오 채널을 맞춰 연결을 열고, 방송국(서버)이 연결을 유지하며 뉴스(이벤트)를 흘려보낸다. 신호가 끊겨도 청취자가 자동으로 재연결한다.</p>
+</header>
+<div class="bar" id="scbar"></div>
+<p id="scdesc"></p>
+<div class="bar">
+  <button id="run">▶ 시작</button>
+  <button id="pause" disabled>❚❚ 일시정지</button>
+  <button id="back" disabled title="이전 단계 (←)">◀ 이전</button>
+  <button id="next" title="다음 단계 (→)">다음 ▶</button>
+  <b id="stepv" style="font-size:13px;min-width:4.5em">단계 0</b>
+  <button id="reset">처음으로</button>
+  <label>속도 <input id="speed" type="range" min="0.1" max="3" step="0.05" value="1"> <b id="sv">1×</b></label>
+  <span style="flex:1"></span>
+  <button id="theme">테마</button>
+</div>
+<div class="wrap">
+  <div class="card"><svg id="stage" viewBox="0 0 1200 640"></svg></div>
+  <div style="display:flex;flex-direction:column;gap:12px">
+    <div class="card"><h2>지금</h2><div id="now"><span class="txt">시나리오를 고르고 시작을 누르십시오.</span></div></div>
+    <div class="card"><h2>진행 기록</h2><div id="feed"></div></div>
+  </div>
+</div>
+<div style="padding:0 20px 24px"><div class="card"><h2>비유 ↔ 개념</h2><table class="map">
+<tr><th>비유</th><td>개념</td></tr>
+<tr><th>청취자 (라디오 수신기)</th><td>클라이언트 (브라우저, JavaScript EventSource)</td></tr>
+<tr><th>방송국 (신호 송출)</th><td>서버 (웹 서버, Spring SseEmitter)</td></tr>
+<tr><th>채널 맞추기</th><td>HTTP GET 요청 + Content-Type: text/event-stream</td></tr>
+<tr><th>신호 연결 유지</th><td>HTTP keep-alive, 연결 열어둔 채로 지속</td></tr>
+<tr><th>뉴스 항목</th><td>이벤트 (data:, event:, id: 필드)</td></tr>
+<tr><th>신호 끊김</th><td>네트워크 장애 / 타임아웃 / 서버 종료</td></tr>
+<tr><th>자동 재튜닝</th><td>클라이언트 자동 재연결 (기본 3초)</td></tr>
+<tr><th>마지막 기사 번호 기억</th><td>Last-Event-ID 헤더 (끊긴 곳부터 재전송)</td></tr>
+<tr><th>중간 음악 (신호 유지)</th><td>하트비트 (: 주석 라인)</td></tr>
+
+</table></div></div>
+
+<script>
+const NS = 'http://www.w3.org/2000/svg';
+const stage = document.getElementById('stage');
+let S, speed = 1, runId = 0;
+
+function el(tag, attrs, parent=stage, text){ const e=document.createElementNS(NS,tag); for(const k in attrs) e.setAttribute(k,attrs[k]); if(text!==undefined) e.textContent=text; parent.appendChild(e); return e; }
+
+let vnow = 0, paused = false, lastT = performance.now();
+let turbo = false, stopAt = 0;
+const frameFns = new Set();
+
+function pumpFrame(){ for(const f of [...frameFns]){ if(f()) return false; } return true; }
+(function loop(t){ const dt = Math.min(t - lastT, 100); lastT = t; if(!turbo && pumpFrame() && !paused) vnow += dt*speed; requestAnimationFrame(loop); })(lastT);
+
+const ff = new MessageChannel();
+ff.port1.onmessage = () => { if(!turbo) return; if(pumpFrame()) vnow += 16; ff.port2.postMessage(0); };
+
+function sleep(ms){ const id=runId, end=vnow+ms; return new Promise((res,rej)=>{ const f=()=>{ if(id!==runId){frameFns.delete(f); rej('stop'); return true;} if(!paused && vnow>=end){frameFns.delete(f); res(); return true;} }; frameFns.add(f); }); }
+
+function tween(g, from, to, ms){
+  const id=runId, t0=vnow, d=Math.max(ms,1);
+  return new Promise((res,rej)=>{
+    const f=()=>{ if(id!==runId){ frameFns.delete(f); rej('stop'); return true; }
+      const k=Math.min(1,(vnow-t0)/d), e=k<.5?2*k*k:1-Math.pow(-2*k+2,2)/2;
+      const x=from.x+(to.x-from.x)*e, y=from.y+(to.y-from.y)*e;
+      g.setAttribute('transform',`translate(${x},${y})`); g._p={x,y};
+      if(k>=1 && !paused){ frameFns.delete(f); res(); return true; } };
+    frameFns.add(f); f();
+  });
+}
+
+function place(g,p){ g.setAttribute('transform',`translate(${p.x},${p.y})`); g._p={...p}; }
+function dist(a,b){ return Math.hypot(a.x-b.x,a.y-b.y); }
+
+function say(who, txt, concept=''){
+  if(S){ S.step++; document.getElementById('stepv').textContent='단계 '+S.step; document.getElementById('back').disabled=S.step<2;
+    if(stopAt && S.step>=stopAt){ stopAt=0; turbo=false; setPause(true); } }
+  document.getElementById('now').innerHTML = `<span class="who">${who}</span><span class="txt">${txt}</span>`;
+  const f=document.getElementById('feed'); const d=document.createElement('div');
+  d.innerHTML=`<span class="who">${who}</span>${txt}`; f.appendChild(d); f.scrollTop=f.scrollHeight;
+}
+
+const POS = {
+  listener: {x: 150, y: 250},
+  broadcaster: {x: 1050, y: 250},
+  event1: {x: 600, y: 150},
+  event2: {x: 600, y: 250},
+  event3: {x: 600, y: 350}
+};
+
+const SC = {
+  normal: {
+    name: "정상 흐름",
+    desc: "클라이언트가 연결을 열고 서버가 3개 이벤트를 보낸다",
+    init: {},
+    async play() {
+      say("청취자", "라디오 채널을 맞춘다", "new EventSource('/events')");
+      await sleep(800);
+
+      // 신호선 초록색 (연결) - 점선 → 실선
+      S.signalLine.setAttribute('stroke', '#4CAF50');
+      S.signalLine.setAttribute('stroke-dasharray', '0');
+      S.signalLine.setAttribute('opacity', '1');
+      say("방송국", "연결 성공 (HTTP 200 OK)", "Content-Type: text/event-stream");
+      await sleep(600);
+
+      // 이벤트 1: 방송국 → 청취자
+      say("방송국", "뉴스 1번 전송", "id: 1");
+      const evt1 = el("g", {});
+      el("text", {x: 0, y: 0, "font-size": "20px", fill: "#FF9800", "text-anchor": "middle"}, evt1, "📰");
+      place(evt1, POS.broadcaster);
+      await tween(evt1, POS.broadcaster, POS.listener, 1000);
+
+      say("청취자", "뉴스 1번 받음 (id: 1)", "onmessage");
+      await sleep(800);
+
+      // 이벤트 2
+      say("방송국", "뉴스 2번 전송", "id: 2");
+      const evt2 = el("g", {});
+      el("text", {x: 0, y: 0, "font-size": "20px", fill: "#FF9800", "text-anchor": "middle"}, evt2, "📰");
+      place(evt2, POS.broadcaster);
+      await tween(evt2, POS.broadcaster, POS.listener, 1000);
+
+      say("청취자", "뉴스 2번 받음 (id: 2)", "onmessage");
+      await sleep(800);
+
+      // 이벤트 3
+      say("방송국", "뉴스 3번 전송", "id: 3");
+      const evt3 = el("g", {});
+      el("text", {x: 0, y: 0, "font-size": "20px", fill: "#FF9800", "text-anchor": "middle"}, evt3, "📰");
+      place(evt3, POS.broadcaster);
+      await tween(evt3, POS.broadcaster, POS.listener, 1000);
+
+      say("청취자", "뉴스 3번 받음 (id: 3)", "onmessage");
+      await sleep(600);
+
+      say("끝", "모든 뉴스 수신 완료", "연결 유지");
+    }
+  },
+
+  disconnect: {
+    name: "끊김 → 재연결",
+    desc: "신호가 끊겼다가 자동 재연결",
+    init: {},
+    async play() {
+      say("청취자", "채널을 맞춘다", "new EventSource('/events')");
+      await sleep(600);
+
+      S.signalLine.setAttribute('stroke', '#4CAF50');
+      S.signalLine.setAttribute('stroke-dasharray', '0');
+      S.signalLine.setAttribute('opacity', '1');
+      say("방송국", "연결 성공", "HTTP 200 OK");
+      await sleep(600);
+
+      // 이벤트 1, 2 받기
+      say("방송국", "뉴스 1번", "id: 1");
+      await sleep(400);
+      say("청취자", "받음", "onmessage");
+      await sleep(600);
+
+      say("방송국", "뉴스 2번", "id: 2");
+      await sleep(400);
+      say("청취자", "받음", "onmessage");
+      await sleep(600);
+
+      // 신호 끊김 (빨강)
+      say("신호", "⚠️ 신호 끊김!", "timeout");
+      S.signalLine.setAttribute('stroke', '#E53935');
+      S.signalLine.setAttribute('stroke-dasharray', '0');
+      await sleep(1000);
+
+      say("청취자", "자동 재연결 (3초 뒤)", "retry");
+      await sleep(1200);
+
+      // 재연결 (다시 초록)
+      S.signalLine.setAttribute('stroke', '#4CAF50');
+      S.signalLine.setAttribute('stroke-dasharray', '0');
+      S.signalLine.setAttribute('opacity', '1');
+      say("방송국", "재연결 완료", "Last-Event-ID: 2");
+      await sleep(600);
+
+      say("방송국", "뉴스 3번 (재전송)", "id: 3");
+      await sleep(400);
+      say("청취자", "뉴스 3번 받음", "onmessage");
+      await sleep(600);
+
+      say("끝", "누락 없이 복구됨", "정상");
+    }
+  },
+
+  heartbeat: {
+    name: "하트비트",
+    desc: "타임아웃 방지 하트비트 전송",
+    init: {},
+    async play() {
+      say("청취자", "채널을 맞춘다", "new EventSource('/events')");
+      await sleep(600);
+
+      S.signalLine.setAttribute('stroke', '#4CAF50');
+      S.signalLine.setAttribute('stroke-dasharray', '0');
+      S.signalLine.setAttribute('opacity', '1');
+      say("방송국", "연결 성공", "HTTP 200 OK");
+      await sleep(600);
+
+      say("방송국", "뉴스 1번", "id: 1");
+      await sleep(400);
+      say("청취자", "받음", "onmessage");
+      await sleep(800);
+
+      // 하트비트 (신호 깜빡임)
+      say("방송국", "하트비트 전송", ": heartbeat");
+      S.signalLine.setAttribute('opacity', '0.5');
+      await sleep(400);
+      S.signalLine.setAttribute('opacity', '1');
+
+      say("청취자", "(무시. 연결만 유지)", "신호 유지");
+      await sleep(800);
+
+      say("방송국", "다시 10초 뒤 하트비트", ": heartbeat");
+      S.signalLine.setAttribute('opacity', '0.5');
+      await sleep(400);
+      S.signalLine.setAttribute('opacity', '1');
+
+      say("청취자", "(연결 살아있음)", "타임아웃 방지");
+      await sleep(800);
+
+      say("방송국", "뉴스 2번 (30초 뒤)", "id: 2");
+      await sleep(400);
+      say("청취자", "받음", "onmessage");
+      await sleep(600);
+    }
+  }
+};
+
+function initState(init) {
+  return { ...init };
+}
+
+function build() {
+  stage.innerHTML = '';
+
+  // 배경
+  el("rect", {x: 50, y: 50, width: 250, height: 400, fill: "none", stroke: "#ddd", "stroke-width": 2, rx: 8}, stage);
+  el("text", {x: 60, y: 70, "font-size": "12px", fill: "#999"}, stage, "클라이언트");
+
+  el("rect", {x: 900, y: 50, width: 250, height: 400, fill: "none", stroke: "#ddd", "stroke-width": 2, rx: 8}, stage);
+  el("text", {x: 910, y: 70, "font-size": "12px", fill: "#999"}, stage, "서버");
+
+  // 청취자
+  el("circle", {cx: POS.listener.x, cy: POS.listener.y, r: 35, fill: "#2196F3", opacity: 0.8}, stage);
+  el("text", {x: POS.listener.x, y: POS.listener.y + 8, "text-anchor": "middle", "font-size": "26px"}, stage, "📻");
+
+  // 방송국
+  el("circle", {cx: POS.broadcaster.x, cy: POS.broadcaster.y, r: 35, fill: "#FF9800", opacity: 0.8}, stage);
+  el("text", {x: POS.broadcaster.x, y: POS.broadcaster.y + 8, "text-anchor": "middle", "font-size": "26px"}, stage, "📡");
+
+  // 신호선
+  S.signalLine = el("line", {
+    x1: POS.listener.x + 40, y1: POS.listener.y,
+    x2: POS.broadcaster.x - 40, y2: POS.broadcaster.y,
+    stroke: "#999", "stroke-width": 3, "stroke-dasharray": "5,5", opacity: "0.3"
+  }, stage);
+
+  el("text", {x: 600, y: 30, "text-anchor": "middle", "font-size": "11px", fill: "#999"}, stage, "HTTP keep-alive");
+}
+
+
+let cur = Object.keys(SC)[0];
+function fresh(){
+  runId++;
+  const sc = SC[cur];
+  S = Object.assign({ rid: runId, step: 0 }, initState(sc.init));
+  build();
+  if (typeof onFresh === 'function') onFresh();
+  document.getElementById('feed').innerHTML='';
+  document.getElementById('now').innerHTML='<span class="txt">시작을 누르십시오.</span>';
+  document.getElementById('scdesc').textContent=sc.desc;
+  document.querySelectorAll('#scbar button').forEach(b=>b.classList.toggle('on',b.dataset.k===cur));
+  document.getElementById('run').disabled=false; document.getElementById('pause').disabled=true; setPause(false);
+  turbo=false; stopAt=0; document.getElementById('stepv').textContent='단계 0'; document.getElementById('back').disabled=true; document.getElementById('next').disabled=false;
+}
+
+async function play(){
+  document.getElementById('run').disabled=true; document.getElementById('pause').disabled=false;
+  const rid=runId;
+  try{ await SC[cur].play(); say('끝', '시나리오가 끝났다. 처음으로를 누르면 다시 볼 수 있다.');
+    if(rid===runId){ turbo=false; stopAt=0; document.getElementById('next').disabled=true; } }catch(e){ if(e!=='stop') console.error(e); }
+}
+
+function stepNext(){
+  if(document.getElementById('next').disabled) return;
+  stopAt = (S.step||0) + 1;
+  if(document.getElementById('run').disabled) setPause(false); else play();
+}
+
+function stepBack(){
+  if(!S || S.step<2) return;
+  const target = S.step - 1;
+  fresh(); stopAt = target; turbo = true; play(); ff.port2.postMessage(0);
+}
+
+document.getElementById('scbar').innerHTML='<span style="font-size:13px;color:var(--sub)">시나리오</span>'+Object.entries(SC).map(([k,v])=>`<button data-k="${k}">${v.name}</button>`).join('');
+document.getElementById('scbar').onclick=e=>{ const k=e.target.dataset.k; if(!k) return; cur=k; fresh(); };
+document.getElementById('run').onclick=play;
+
+function setPause(v){ paused=v; const b=document.getElementById('pause'); b.textContent=v?'▶ 계속':'❚❚ 일시정지'; b.classList.toggle('on',v); }
+document.getElementById('pause').onclick=()=>setPause(!paused);
+
+document.addEventListener('keydown',e=>{
+  if(e.code==='Space' && !document.getElementById('pause').disabled){ e.preventDefault(); setPause(!paused); }
+  else if(e.code==='ArrowRight'){ e.preventDefault(); stepNext(); }
+  else if(e.code==='ArrowLeft'){ e.preventDefault(); stepBack(); }
+});
+
+document.getElementById('next').onclick=stepNext;
+document.getElementById('back').onclick=stepBack;
+document.getElementById('reset').onclick=fresh;
+document.getElementById('speed').oninput=e=>{ speed=+e.target.value; document.getElementById('sv').textContent=speed+'×'; };
+document.getElementById('theme').onclick=()=>{ const r=document.documentElement; r.dataset.theme=r.dataset.theme==='dark'?'light':'dark'; };
+fresh();
+</script>
+</body>
+</html>
