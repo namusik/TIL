@@ -137,14 +137,27 @@ const SC = {
     desc: "클라이언트가 연결을 열고 서버가 3개 이벤트를 보낸다",
     init: {},
     async play() {
-      say("청취자", "라디오 채널을 맞춘다", "new EventSource('/events')");
-      await sleep(800);
+      // 요청 (GET 요청)
+      say("청취자", "라디오 채널 신청", "GET /events");
+      const req = el("g", {});
+      el("text", {x: 0, y: 0, "font-size": "16px", "text-anchor": "middle"}, req, "📤");
+      place(req, POS.listener);
+      await tween(req, POS.listener, {x: 600, y: 100}, 800);
+      req.remove();
+
+      // 응답 (200 OK)
+      say("방송국", "요청 수락 (HTTP 200 OK)", "Content-Type: text/event-stream");
+      const res = el("g", {});
+      el("text", {x: 0, y: 0, "font-size": "16px", "text-anchor": "middle"}, res, "✅");
+      place(res, POS.broadcaster);
+      await tween(res, POS.broadcaster, {x: 600, y: 150}, 800);
+      res.remove();
 
       // 신호선 초록색 (연결) - 점선 → 실선
       S.signalLine.setAttribute('stroke', '#4CAF50');
       S.signalLine.setAttribute('stroke-dasharray', '0');
       S.signalLine.setAttribute('opacity', '1');
-      say("방송국", "연결 성공 (HTTP 200 OK)", "Content-Type: text/event-stream");
+      say("청취자", "연결 유지 시작", "HTTP keep-alive");
       await sleep(600);
 
       // 이벤트 1: 방송국 → 청취자
@@ -186,13 +199,18 @@ const SC = {
     desc: "신호가 끊겼다가 자동 재연결",
     init: {},
     async play() {
-      say("청취자", "채널을 맞춘다", "new EventSource('/events')");
-      await sleep(600);
+      // 초기 연결
+      say("청취자", "채널 신청", "GET /events");
+      const req = el("g", {});
+      el("text", {x: 0, y: 0, "font-size": "16px", "text-anchor": "middle"}, req, "📤");
+      place(req, POS.listener);
+      await tween(req, POS.listener, {x: 600, y: 100}, 600);
+      req.remove();
 
       S.signalLine.setAttribute('stroke', '#4CAF50');
       S.signalLine.setAttribute('stroke-dasharray', '0');
       S.signalLine.setAttribute('opacity', '1');
-      say("방송국", "연결 성공", "HTTP 200 OK");
+      say("방송국", "수락 (200 OK)", "연결 시작");
       await sleep(600);
 
       // 이벤트 1, 2 받기
@@ -236,13 +254,18 @@ const SC = {
     desc: "타임아웃 방지 하트비트 전송",
     init: {},
     async play() {
-      say("청취자", "채널을 맞춘다", "new EventSource('/events')");
-      await sleep(600);
+      // 초기 연결
+      say("청취자", "채널 신청", "GET /events");
+      const req = el("g", {});
+      el("text", {x: 0, y: 0, "font-size": "16px", "text-anchor": "middle"}, req, "📤");
+      place(req, POS.listener);
+      await tween(req, POS.listener, {x: 600, y: 100}, 600);
+      req.remove();
 
       S.signalLine.setAttribute('stroke', '#4CAF50');
       S.signalLine.setAttribute('stroke-dasharray', '0');
       S.signalLine.setAttribute('opacity', '1');
-      say("방송국", "연결 성공", "HTTP 200 OK");
+      say("방송국", "수락 (200 OK)", "연결 시작");
       await sleep(600);
 
       say("방송국", "뉴스 1번", "id: 1");
