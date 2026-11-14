@@ -100,113 +100,17 @@ data: {"user":"wsnam","msg":"hi"}
 
 JavaScript `EventSource` 는 별도 라이브러리 없이 표준 API로 사용 가능. 일반 HTTP 요청처럼 쿠키·JWT를 그대로 포함해 전송되고, 끊기면 자동 재연결한다(3초 뒤, `retry:` 로 조정 가능). 브라우저당 HTTP/1.1에서는 도메인당 **동시 6개 연결 제한**이 있지만, HTTP/2에서는 거의 해소된다.
 
-### 클라이언트 구현 예제
-
-```javascript
-// 기본 사용법
-const eventSource = new EventSource('/api/events');
-
-// 모든 이벤트 수신
-eventSource.onmessage = (event) => {
-  console.log('메시지:', event.data);
-};
-
-// 특정 이벤트 타입 수신
-eventSource.addEventListener('update', (event) => {
-  const data = JSON.parse(event.data);
-  console.log('업데이트:', data);
-});
-
-eventSource.addEventListener('error', (event) => {
-  if (eventSource.readyState === EventSource.CLOSED) {
-    console.log('연결 종료');
-  } else {
-    console.log('연결 오류, 재시도 중...');
-  }
-});
-
-// 수동 종료
-eventSource.close();
-```
-
-### Last-Event-ID 활용 (재연결 시 누락 방지)
-
-```javascript
-// 클라이언트: 자동으로 마지막 이벤트 ID를 Last-Event-ID 헤더에 포함해 전송
-// → 브라우저/EventSource API가 자동으로 관리
-
-// 서버: id: 필드를 지정하면 클라이언트가 자동 저장
-// (응답)
-// id: 42
-// data: message
-// 
-// (연결 끊김 후 재연결)
-// 요청 헤더: Last-Event-ID: 42
-```
+클라이언트는 재연결 시 마지막 이벤트 ID를 `Last-Event-ID` 헤더로 자동 전송하며, 서버가 `id:` 필드로 지정한 ID를 브라우저가 자동 저장·관리한다.
 
 ## 서버 구현
 
 Spring Framework 및 대부분의 웹 프레임워크가 SSE를 기본 지원한다. 성능·확장성에 따라 구현 방식이 달라진다.
 
-### Spring MVC (스레드 기반)
+**Spring MVC** (`SseEmitter`): 스레드 기반, 각 클라이언트당 스레드 1개 점유 → 수백 개 동시 연결이 한계.
 
-```java
-@GetMapping("/events")
-public SseEmitter subscribe() {
-  SseEmitter emitter = new SseEmitter(60000L); // 60초 타임아웃
-  
-  // 별도 스레드에서 비동기 처리
-  new Thread(() -> {
-    try {
-      emitter.send("data: 첫 메시지\n\n");
-      Thread.sleep(2000);
-      emitter.send("data: 두 번째 메시지\n\n");
-      emitter.complete();
-    } catch (IOException e) {
-      emitter.completeWithError(e);
-    }
-  }).start();
-  
-  return emitter;
-}
-```
+**Spring WebFlux** (`Flux<ServerSentEvent>`): 이벤트 루프 기반, 스레드 풀 몇 개로 수천 개 동시 연결 처리 가능. **권장**.
 
-**한계**: 각 클라이언트당 스레드 1개 점유 → 수백 개 동시 연결이 한계
-
-### Spring WebFlux (이벤트 루프 기반, 권장)
-
-```java
-@GetMapping("/events")
-public Flux<ServerSentEvent<String>> subscribe() {
-  return Flux.interval(Duration.ofSeconds(2))
-    .map(seq -> ServerSentEvent.<String>builder()
-      .id(String.valueOf(seq))
-      .event("message")
-      .data("메시지 #" + seq)
-      .build())
-    .doOnCancel(() -> System.out.println("클라이언트 연결 종료"));
-}
-```
-
-**장점**: 스레드 풀 몇 개로 수천 개 동시 연결 처리 가능
-
-### Last-Event-ID 처리 (재연결 시)
-
-```java
-@GetMapping("/events")
-public Flux<ServerSentEvent<String>> subscribeWithRetry(
-    @RequestHeader(value = "Last-Event-ID", required = false) String lastId) {
-  
-  long startId = lastId != null ? Long.parseLong(lastId) + 1 : 0;
-  
-  return Flux.range((int)startId, 100)
-    .delayElement(Duration.ofSeconds(1))
-    .map(i -> ServerSentEvent.<String>builder()
-      .id(String.valueOf(i))
-      .data("이벤트 #" + i)
-      .build());
-}
-```
+서버는 재연결 요청 시 `Last-Event-ID` 헤더를 확인해 그 이후의 이벤트부터 다시 전송하면, 클라이언트가 누락 없이 받을 수 있다.
 
 ## 대표 사용처
 
@@ -300,54 +204,6 @@ SSE는 **장기 연결**이므로 서버의 리소스 정책이 중요하다.
 | **WebSocket** | **양방향** | 낮음 | 낮음 | 중간 |
 
 자세한 비교는 [../SSE vs WebSocket 비교.md](../SSE-vs-WebSocket-비교.md) 참고.
-
-## 실전 예제: 채팅방 알림 구현
-
-### 서버 (Spring WebFlux)
-
-```java
-@RestController
-@RequestMapping("/api/chat")
-public class ChatController {
-  private final Map<String, Sinks.Many<String>> subscribers = new ConcurrentHashMap<>();
-  
-  @GetMapping("/subscribe/{userId}")
-  public Flux<ServerSentEvent<String>> subscribe(@PathVariable String userId) {
-    Sinks.Many<String> sink = Sinks.many().unicast()
-      .onBackpressureBuffer();
-    subscribers.put(userId, sink);
-    
-    return sink.asFlux()
-      .map(msg -> ServerSentEvent.builder()
-        .data(msg)
-        .build())
-      .doFinally(sig -> subscribers.remove(userId));
-  }
-  
-  @PostMapping("/send/{userId}")
-  public Mono<Void> send(@PathVariable String userId, @RequestBody String message) {
-    Sinks.Many<String> sink = subscribers.get(userId);
-    if (sink != null) {
-      sink.tryEmitNext("[" + LocalTime.now() + "] " + message);
-    }
-    return Mono.empty();
-  }
-}
-```
-
-### 클라이언트 (React)
-
-```jsx
-useEffect(() => {
-  const eventSource = new EventSource(`/api/chat/subscribe/${userId}`);
-  
-  eventSource.onmessage = (event) => {
-    setMessages(prev => [...prev, event.data]);
-  };
-  
-  return () => eventSource.close();
-}, [userId]);
-```
 
 ## 관련 문서
 
