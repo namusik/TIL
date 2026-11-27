@@ -1,0 +1,10 @@
+<tr><th>비유</th><td>개념</td></tr>
+<tr><th>청취자 (라디오 수신기)</th><td>클라이언트 (브라우저, JavaScript EventSource)</td></tr>
+<tr><th>방송국 (신호 송출)</th><td>서버 (웹 서버, Spring SseEmitter)</td></tr>
+<tr><th>채널 맞추기</th><td>HTTP GET 요청 + Content-Type: text/event-stream</td></tr>
+<tr><th>신호 연결 유지</th><td>HTTP keep-alive, 연결 열어둔 채로 지속</td></tr>
+<tr><th>뉴스 항목</th><td>이벤트 (data:, event:, id: 필드)</td></tr>
+<tr><th>신호 끊김</th><td>네트워크 장애 / 타임아웃 / 서버 종료</td></tr>
+<tr><th>자동 재튜닝</th><td>클라이언트 자동 재연결 (기본 3초)</td></tr>
+<tr><th>마지막 기사 번호 기억</th><td>Last-Event-ID 헤더 (끊긴 곳부터 재전송)</td></tr>
+<tr><th>중간 음악 (신호 유지)</th><td>하트비트 (: 주석 라인)</td></tr>

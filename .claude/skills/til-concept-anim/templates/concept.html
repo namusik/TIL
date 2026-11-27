@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>__TITLE__</title>
+<style>
+:root{
+  --bg:#f4f5f7;--panel:#fff;--ink:#1d2330;--sub:#5d6678;--line:#e1e5eb;--floor:#fafbfc;--chip:#eef1f6;
+  --ok:#2fb67c;--bad:#e5484d;--warn:#f5a524;--run:#4d8ff0;--idle:#b8c0cc;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){--bg:#111419;--panel:#1a1e26;--ink:#e6e9ef;--sub:#9aa3b2;--line:#2b313c;--floor:#161a21;--chip:#242a35;--idle:#4a5260}
+}
+:root[data-theme="dark"]{--bg:#111419;--panel:#1a1e26;--ink:#e6e9ef;--sub:#9aa3b2;--line:#2b313c;--floor:#161a21;--chip:#242a35;--idle:#4a5260}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.55 -apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo",sans-serif}
+header{padding:14px 20px 6px}
+h1{font-size:19px;margin:0 0 3px}
+.lead{margin:0;color:var(--sub);font-size:13px}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:6px 20px}
+button{font:inherit;border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:8px;padding:6px 12px;cursor:pointer}
+button:hover{border-color:var(--sub)}
+button.on{background:var(--warn);border-color:var(--warn);color:#1d2330}
+button:disabled{opacity:.45;cursor:default}
+label{font-size:13px;color:var(--sub);display:flex;align-items:center;gap:6px}
+.wrap{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:12px;padding:6px 20px 20px}
+@media (max-width:1100px){.wrap{grid-template-columns:1fr}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.card h2{margin:0;font-size:13px;color:var(--sub);font-weight:600;padding:9px 14px;border-bottom:1px solid var(--line)}
+#now{padding:12px 14px;min-height:96px}
+#now .who{display:inline-block;font-size:12px;padding:1px 8px;border-radius:999px;background:var(--chip);color:var(--sub);margin-right:6px}
+#now .txt{font-size:15px;font-weight:600}
+#feed{max-height:330px;overflow:auto;padding:6px 14px;font-size:12.5px}
+#feed div{padding:4px 0;border-bottom:1px dashed var(--line)}
+#feed .who{color:var(--sub);font-size:11.5px;margin-right:4px}
+svg{width:100%;height:auto;display:block;background:var(--floor)}
+svg text{font-family:-apple-system,"Apple SD Gothic Neo",sans-serif}
+.map td,.map th{font-size:12.5px;padding:5px 12px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+.map th{color:var(--sub);font-weight:500;white-space:nowrap}
+table{border-collapse:collapse;width:100%}
+#scdesc{color:var(--sub);font-size:13px;padding:0 20px}
+</style>
+</head>
+<body>
+<header>
+  <h1>__TITLE__</h1>
+  <p class="lead">__LEAD__</p>
+</header>
+<div class="bar" id="scbar"></div>
+<p id="scdesc"></p>
+<div class="bar">
+  <button id="run">▶ 시작</button>
+  <button id="pause" disabled>❚❚ 일시정지</button>
+  <button id="back" disabled title="이전 단계 (←)">◀ 이전</button>
+  <button id="next" title="다음 단계 (→)">다음 ▶</button>
+  <b id="stepv" style="font-size:13px;min-width:4.5em">단계 0</b>
+  <button id="reset">처음으로</button>
+  <label>속도 <input id="speed" type="range" min="0.1" max="3" step="0.05" value="1"> <b id="sv">1×</b></label>
+  <span style="flex:1"></span>
+  <button id="theme">테마</button>
+</div>
+<div class="wrap">
+  <div class="card"><svg id="stage" viewBox="__VIEWBOX__"></svg></div>
+  <div style="display:flex;flex-direction:column;gap:12px">
+    <div class="card"><h2>지금</h2><div id="now"><span class="txt">시나리오를 고르고 시작을 누르십시오.</span></div></div>
+    <div class="card"><h2>진행 기록</h2><div id="feed"></div></div>
+  </div>
+</div>
+<div style="padding:0 20px 24px"><div class="card"><h2>비유 ↔ 개념</h2><table class="map">
+<!--__MAP_ROWS__-->
+</table></div></div>
+
+<script>
+const NS = 'http://www.w3.org/2000/svg';
+const stage = document.getElementById('stage');
+let S, speed = 1, runId = 0;
+
+function el(tag, attrs, parent=stage, text){ const e=document.createElementNS(NS,tag); for(const k in attrs) e.setAttribute(k,attrs[k]); if(text!==undefined) e.textContent=text; parent.appendChild(e); return e; }
+
+let vnow = 0, paused = false, lastT = performance.now();
+let turbo = false, stopAt = 0;
+const frameFns = new Set();
+
+function pumpFrame(){ for(const f of [...frameFns]){ if(f()) return false; } return true; }
+(function loop(t){ const dt = Math.min(t - lastT, 100); lastT = t; if(!turbo && pumpFrame() && !paused) vnow += dt*speed; requestAnimationFrame(loop); })(lastT);
+
+const ff = new MessageChannel();
+ff.port1.onmessage = () => { if(!turbo) return; if(pumpFrame()) vnow += 16; ff.port2.postMessage(0); };
+
+function sleep(ms){ const id=runId, end=vnow+ms; return new Promise((res,rej)=>{ const f=()=>{ if(id!==runId){frameFns.delete(f); rej('stop'); return true;} if(!paused && vnow>=end){frameFns.delete(f); res(); return true;} }; frameFns.add(f); }); }
+
+function tween(g, from, to, ms){
+  const id=runId, t0=vnow, d=Math.max(ms,1);
+  return new Promise((res,rej)=>{
+    const f=()=>{ if(id!==runId){ frameFns.delete(f); rej('stop'); return true; }
+      const k=Math.min(1,(vnow-t0)/d), e=k<.5?2*k*k:1-Math.pow(-2*k+2,2)/2;
+      const x=from.x+(to.x-from.x)*e, y=from.y+(to.y-from.y)*e;
+      g.setAttribute('transform',`translate(${x},${y})`); g._p={x,y};
+      if(k>=1 && !paused){ frameFns.delete(f); res(); return true; } };
+    frameFns.add(f); f();
+  });
+}
+
+function place(g,p){ g.setAttribute('transform',`translate(${p.x},${p.y})`); g._p={...p}; }
+function dist(a,b){ return Math.hypot(a.x-b.x,a.y-b.y); }
+
+function say(who, txt, concept=''){
+  if(S){ S.step++; document.getElementById('stepv').textContent='단계 '+S.step; document.getElementById('back').disabled=S.step<2;
+    if(stopAt && S.step>=stopAt){ stopAt=0; turbo=false; setPause(true); } }
+  document.getElementById('now').innerHTML = `<span class="who">${who}</span><span class="txt">${txt}</span>`;
+  const f=document.getElementById('feed'); const d=document.createElement('div');
+  d.innerHTML=`<span class="who">${who}</span>${txt}`; f.appendChild(d); f.scrollTop=f.scrollHeight;
+}
+
+/*__SCENE__*/
+
+let cur = Object.keys(SC)[0];
+function fresh(){
+  runId++;
+  const sc = SC[cur];
+  S = Object.assign({ rid: runId, step: 0 }, initState(sc.init));
+  build();
+  if (typeof onFresh === 'function') onFresh();
+  document.getElementById('feed').innerHTML='';
+  document.getElementById('now').innerHTML='<span class="txt">시작을 누르십시오.</span>';
+  document.getElementById('scdesc').textContent=sc.desc;
+  document.querySelectorAll('#scbar button').forEach(b=>b.classList.toggle('on',b.dataset.k===cur));
+  document.getElementById('run').disabled=false; document.getElementById('pause').disabled=true; setPause(false);
+  turbo=false; stopAt=0; document.getElementById('stepv').textContent='단계 0'; document.getElementById('back').disabled=true; document.getElementById('next').disabled=false;
+}
+
+async function play(){
+  document.getElementById('run').disabled=true; document.getElementById('pause').disabled=false;
+  const rid=runId;
+  try{ await SC[cur].play(); say('끝', '시나리오가 끝났다. 처음으로를 누르면 다시 볼 수 있다.');
+    if(rid===runId){ turbo=false; stopAt=0; document.getElementById('next').disabled=true; } }catch(e){ if(e!=='stop') console.error(e); }
+}
+
+function stepNext(){
+  if(document.getElementById('next').disabled) return;
+  stopAt = (S.step||0) + 1;
+  if(document.getElementById('run').disabled) setPause(false); else play();
+}
+
+function stepBack(){
+  if(!S || S.step<2) return;
+  const target = S.step - 1;
+  fresh(); stopAt = target; turbo = true; play(); ff.port2.postMessage(0);
+}
+
+document.getElementById('scbar').innerHTML='<span style="font-size:13px;color:var(--sub)">시나리오</span>'+Object.entries(SC).map(([k,v])=>`<button data-k="${k}">${v.name}</button>`).join('');
+document.getElementById('scbar').onclick=e=>{ const k=e.target.dataset.k; if(!k) return; cur=k; fresh(); };
+document.getElementById('run').onclick=play;
+
+function setPause(v){ paused=v; const b=document.getElementById('pause'); b.textContent=v?'▶ 계속':'❚❚ 일시정지'; b.classList.toggle('on',v); }
+document.getElementById('pause').onclick=()=>setPause(!paused);
+
+document.addEventListener('keydown',e=>{
+  if(e.code==='Space' && !document.getElementById('pause').disabled){ e.preventDefault(); setPause(!paused); }
+  else if(e.code==='ArrowRight'){ e.preventDefault(); stepNext(); }
+  else if(e.code==='ArrowLeft'){ e.preventDefault(); stepBack(); }
+});
+
+document.getElementById('next').onclick=stepNext;
+document.getElementById('back').onclick=stepBack;
+document.getElementById('reset').onclick=fresh;
+document.getElementById('speed').oninput=e=>{ speed=+e.target.value; document.getElementById('sv').textContent=speed+'×'; };
+document.getElementById('theme').onclick=()=>{ const r=document.documentElement; r.dataset.theme=r.dataset.theme==='dark'?'light':'dark'; };
+fresh();
+</script>
+</body>
+</html>
