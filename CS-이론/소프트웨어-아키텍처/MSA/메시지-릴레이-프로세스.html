@@ -1,0 +1,443 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>메시지 릴레이 프로세스 — Outbox와 브로커를 잇는 비동기 전달자</title>
+<style>
+  :root {
+    --bg: #fafaf7;
+    --card: #ffffff;
+    --text: #1f2328;
+    --muted: #59636e;
+    --line: #d8dee4;
+    --accent: #0969da;
+    --accent-soft: #ddf4ff;
+    --warn: #cf222e;
+    --warn-soft: #ffebe9;
+    --ok: #1a7f37;
+    --ok-soft: #dafbe1;
+    --purple: #8250df;
+    --code-bg: #f6f8fa;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif;
+    line-height: 1.75;
+    font-size: 16px;
+  }
+  main {
+    max-width: 860px;
+    margin: 0 auto;
+    padding: 48px 24px 96px;
+  }
+  h1 {
+    font-size: 2rem;
+    margin: 0 0 8px;
+    line-height: 1.3;
+  }
+  h2 {
+    font-size: 1.4rem;
+    margin: 56px 0 16px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--line);
+  }
+  h3 {
+    font-size: 1.12rem;
+    margin: 32px 0 12px;
+  }
+  p { margin: 12px 0; }
+  ul { padding-left: 22px; }
+  li { margin: 6px 0; }
+  .meta {
+    color: var(--muted);
+    font-size: 0.92rem;
+    margin-bottom: 32px;
+  }
+  .lead {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-left: 4px solid var(--accent);
+    border-radius: 10px;
+    padding: 18px 22px;
+    margin: 20px 0;
+  }
+  .analogy {
+    background: var(--accent-soft);
+    border-radius: 10px;
+    padding: 14px 18px;
+    margin: 16px 0;
+    color: #0a3069;
+  }
+  .analogy::before {
+    content: "비유";
+    display: inline-block;
+    font-weight: 700;
+    background: var(--accent);
+    color: #fff;
+    border-radius: 4px;
+    padding: 0 8px;
+    margin-right: 10px;
+    font-size: 0.85rem;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 16px 0;
+    background: var(--card);
+    border-radius: 10px;
+    overflow: hidden;
+    font-size: 0.95rem;
+    border: 1px solid var(--line);
+  }
+  th, td {
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--line);
+    text-align: left;
+    vertical-align: top;
+  }
+  th {
+    background: #f0f3f6;
+    font-weight: 650;
+  }
+  tr:last-child td { border-bottom: none; }
+  code {
+    font-family: "SF Mono", Menlo, Consolas, monospace;
+    font-size: 0.9em;
+    background: var(--code-bg);
+    padding: 2px 6px;
+    border-radius: 4px;
+  }
+  pre {
+    background: #151b23;
+    color: #e6edf3;
+    padding: 18px 20px;
+    border-radius: 10px;
+    overflow-x: auto;
+    font-size: 0.88rem;
+    line-height: 1.6;
+    margin: 16px 0;
+  }
+  pre code {
+    background: none;
+    padding: 0;
+    color: inherit;
+  }
+  .tag-ok, .tag-no {
+    display: inline-block;
+    border-radius: 999px;
+    padding: 2px 10px;
+    font-size: 0.84rem;
+    font-weight: 600;
+  }
+  .tag-ok { background: var(--ok-soft); color: var(--ok); }
+  .tag-no { background: var(--warn-soft); color: var(--warn); }
+
+  /* ---------- 단계형 흐름 ---------- */
+  .flow-wrap {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 20px 16px 16px;
+    margin: 20px 0;
+  }
+  .flow-wrap .caption {
+    color: var(--muted);
+    font-size: 0.88rem;
+    margin: 0 0 8px 6px;
+  }
+  svg.flow { width: 100%; height: auto; display: block; }
+  svg.flow .box { fill: #f6f8fa; stroke: var(--line); stroke-width: 1.5; }
+  svg.flow .box-db { fill: #f6f8fa; stroke: #0969da; stroke-width: 1.6; }
+  svg.flow .box-cdc { fill: #f6f8fa; stroke: #1a7f37; stroke-width: 1.6; }
+  svg.flow .box-mq { fill: #f6f8fa; stroke: #8250df; stroke-width: 1.6; }
+  svg.flow .title { font-size: 14px; font-weight: 700; text-anchor: middle; fill: var(--text); }
+  svg.flow .sub { font-size: 12px; text-anchor: middle; fill: var(--muted); }
+  svg.flow .piece { transition: transform 0.55s ease, opacity 0.45s ease; }
+  svg.flow .piece rect { fill: #ffffff; stroke-width: 2; }
+  svg.flow .piece text { font-size: 12.5px; font-weight: 650; text-anchor: middle; }
+  svg.flow .piece.blue rect { stroke: var(--accent); }
+  svg.flow .piece.blue text { fill: var(--accent); }
+  svg.flow .piece.green rect { stroke: var(--ok); }
+  svg.flow .piece.green text { fill: var(--ok); }
+  svg.flow .piece.purple rect { stroke: var(--purple); }
+  svg.flow .piece.purple text { fill: var(--purple); }
+  svg.flow .arrow { stroke: #8c959f; stroke-width: 2; fill: none; marker-end: url(#arr); transition: opacity 0.4s ease; }
+  .flow-ctrl {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    justify-content: center;
+    margin-top: 10px;
+  }
+  .flow-ctrl button {
+    font: inherit;
+    font-size: 0.9rem;
+    padding: 6px 14px;
+    border-radius: 8px;
+    border: 1px solid var(--line);
+    background: #fff;
+    cursor: pointer;
+  }
+  .flow-ctrl button:disabled { opacity: 0.4; cursor: default; }
+  .flow-ctrl span {
+    font-size: 0.9rem;
+    color: var(--muted);
+    min-width: 4em;
+    text-align: center;
+  }
+  .flow-text {
+    background: var(--code-bg);
+    border-radius: 8px;
+    padding: 12px 16px;
+    margin: 12px 4px 0;
+    font-size: 0.95rem;
+    min-height: 3.6em;
+  }
+
+  .related a { color: var(--accent); text-decoration: none; }
+  .related a:hover { text-decoration: underline; }
+  .related li { margin: 6px 0; }
+
+  @media (prefers-reduced-motion: reduce) {
+    svg.flow .piece, svg.flow .arrow { transition: none; }
+  }
+</style>
+</head>
+<body>
+<main>
+
+<h1>메시지 릴레이 프로세스 (Message Relay)</h1>
+<div class="meta">최종 업데이트: 2026-11-27 | Transactional Outbox / Microservices Patterns 기준</div>
+
+<h2>개념</h2>
+
+<div class="lead">
+<strong>메시지 릴레이(Message Relay)</strong>는 데이터베이스(<code>outbox</code> 테이블 또는 트랜잭션 로그)에 저장된 미발행 이벤트를 읽어 <strong>메시지 브로커(Kafka, RabbitMQ 등)로 대신 전달하는 백그라운드 프로세스</strong>다.
+비즈니스 요청을 처리하는 API 스레드에서 네트워크 전송 책임을 떼어 내어, 브로커 장애나 지연이 사용자 응답에 번지지 않도록 격리한다.
+</div>
+
+<div class="analogy">
+우체통(<code>outbox</code>)과 집배원(릴레이 프로세스)의 관계다. 편지를 쓰는 사람(API 서버)은 우체통에 편지를 넣는 것으로 자기 일을 끝낸다. 우체국이 바쁘거나 도로가 막혀도 편지를 다시 쓸 필요 없이, 집배원이 주기적으로 우체통을 비워 목적지(메시지 브로커)까지 배달해 준다.
+</div>
+
+<h2>배경/역사</h2>
+
+<p>메시징 시스템과 애플리케이션 저장소를 연결하는 중계자 개념은 Gregor Hohpe와 Bobby Woolf의 <em>Enterprise Integration Patterns</em>(2003)에서 <strong>Channel Adapter</strong>나 <strong>Messaging Bridge</strong>로 먼저 다뤄졌다. 이후 마이크로서비스 아키텍처에서 <a href="트랜잭셔널-아웃박스-패턴.html">트랜잭셔널 아웃박스 패턴</a>이 널리 쓰이면서, Chris Richardson(<em>Microservices Patterns</em>, 2018)이 DB와 브로커를 잇는 이 비동기 전달 컴포넌트를 <strong>Message Relay</strong>로 명확히 정의했다.</p>
+
+<h2>왜 API 스레드와 분리하는가</h2>
+
+<p>요청 스레드가 DB 커밋 직후 직접 브로커에 메시지를 보내면, 브로커 장애나 네트워크 지연이 곧바로 API 장애로 이어진다. 릴레이 프로세스를 분리하면 역할이 명확히 나뉜다.</p>
+
+<table>
+  <thead>
+    <tr><th>구분</th><th>API 스레드 직접 발행</th><th>릴레이 프로세스 분리</th></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>사용자 응답 지연</td>
+      <td><span class="tag-no">브로커 응답까지 대기</span></td>
+      <td><span class="tag-ok">DB 커밋 직후 즉시 응답</span></td>
+    </tr>
+    <tr>
+      <td>브로커 일시 장애 시</td>
+      <td>요청 실패 또는 재시도로 스레드 점유</td>
+      <td><code>outbox</code>에 안전하게 적재 후 백그라운드 재시도</td>
+    </tr>
+    <tr>
+      <td>DB 커넥션 점유</td>
+      <td>트랜잭션 내 발행 시 네트워크 I/O 동안 커넥션 묶임</td>
+      <td>로컬 DB 쓰기만 수행해 커넥션 점유 시간 최소화</td>
+    </tr>
+    <tr>
+      <td>발행 순서·배치 처리</td>
+      <td>단건 요청마다 개별 전송</td>
+      <td>배치 묶음 전송이나 파티션 키 정렬 제어 용이</td>
+    </tr>
+  </tbody>
+</table>
+
+<h2>구현 형태 1: Polling Publisher</h2>
+
+<p><strong>Polling Publisher</strong>는 애플리케이션 내부의 스케줄러(예: Spring <code>@Scheduled</code>)나 별도 워커 프로세스가 주기적으로 <code>outbox</code> 테이블을 조회(<code>SELECT</code>)해 미발행 이벤트를 브로커로 전송하는 방식이다.</p>
+
+<p>별도의 CDC 인프라 없이 기존 애플리케이션 코드만으로 바로 구현할 수 있어 도입 장벽이 낮다. 다만 서버 인스턴스가 여러 대일 때는 서로 다른 워커가 같은 이벤트를 중복으로 집어 가지 않도록 행 단위 잠금 회피(<code>FOR UPDATE SKIP LOCKED</code>)를 적용해야 한다.</p>
+
+<pre><code>@Component
+public class OutboxPollingRelay {
+
+    @Scheduled(fixedDelay = 500) // 이전 실행 종료 후 500ms 대기
+    @Transactional
+    public void relayPendingEvents() {
+        // SKIP LOCKED로 다른 워커가 이미 잡은 행은 건너뜀
+        List&lt;OutboxEvent&gt; events = outboxRepository.findPendingForUpdateSkipLocked(100);
+        if (events.isEmpty()) {
+            return;
+        }
+
+        for (OutboxEvent event : events) {
+            kafkaTemplate.send(event.getAggregateType(), event.getAggregateId(), event.getPayload()).get();
+            event.markAsSent();
+        }
+    }
+}</code></pre>
+
+<p>트래픽이 없을 때 불필요한 <code>SELECT</code> 쿼리가 계속 도는 것을 줄이려면, 조회 결과가 비어 있을 때 대기 시간을 점진적으로 늘리는 <strong>적응형 백오프(Adaptive Backoff)</strong>를 두거나, 1회 조회 배치 크기를 제한해 DB CPU 스파이크를 막는다.</p>
+
+<h2>구현 형태 2: Transaction Log Tailing (CDC)</h2>
+
+<p><strong>Transaction Log Tailing</strong>은 DB 테이블을 직접 폴링하는 대신, <strong>Debezium</strong>이나 <strong>Kafka Connect</strong> 같은 별도 프로세스가 DB의 트랜잭션 로그(MySQL binlog, PostgreSQL WAL 등)를 실시간으로 구독해 이벤트를 발행하는 방식이다.</p>
+
+<div class="flow-wrap">
+  <p class="caption">▶ 단계 버튼으로 CDC 기반 릴레이 프로세스의 동작을 확인해 보세요</p>
+  <svg class="flow" viewBox="0 0 880 240" role="img" aria-label="CDC 기반 릴레이 프로세스 흐름">
+    <defs>
+      <marker id="arr" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+        <polygon points="0 0, 8 3, 0 6" fill="#8c959f"/>
+      </marker>
+    </defs>
+
+    <rect class="box-db" x="20" y="40" width="180" height="150" rx="12"/>
+    <text class="title" x="110" y="68">Database</text>
+    <text class="sub" x="110" y="88">outbox + binlog/WAL</text>
+
+    <rect class="box-cdc" x="260" y="40" width="220" height="150" rx="12"/>
+    <text class="title" x="370" y="68">CDC 릴레이 (Debezium)</text>
+    <text class="sub" x="370" y="88">트랜잭션 로그 구독</text>
+
+    <rect class="box" x="530" y="55" width="140" height="120" rx="12"/>
+    <text class="title" x="600" y="85">Event Router</text>
+    <text class="sub" x="600" y="105">토픽/키 변환</text>
+
+    <rect class="box-mq" x="720" y="40" width="140" height="150" rx="12"/>
+    <text class="title" x="790" y="68">Kafka</text>
+    <text class="sub" x="790" y="88">토픽 발행</text>
+
+    <path class="arrow" id="c-arr-1" d="M 200 115 L 255 115" style="opacity:0"/>
+    <path class="arrow" id="c-arr-2" d="M 480 115 L 525 115" style="opacity:0"/>
+    <path class="arrow" id="c-arr-3" d="M 670 115 L 715 115" style="opacity:0"/>
+
+    <g class="piece blue" id="c-log" style="opacity:0">
+      <rect width="144" height="34" rx="6"/>
+      <text x="72" y="22">WAL: INSERT outbox</text>
+    </g>
+    <g class="piece green" id="c-raw" style="opacity:0">
+      <rect width="160" height="34" rx="6"/>
+      <text x="80" y="22">변경 이벤트 추출</text>
+    </g>
+    <g class="piece purple" id="c-msg" style="opacity:0">
+      <rect width="114" height="34" rx="6"/>
+      <text x="57" y="22">key=101, payload</text>
+    </g>
+  </svg>
+
+  <div class="flow-ctrl">
+    <button id="cdc-prev" type="button">◀ 이전</button>
+    <span id="cdc-count">1 / 4</span>
+    <button id="cdc-next" type="button">다음 ▶</button>
+  </div>
+  <p class="flow-text" id="cdc-text"></p>
+</div>
+
+<script>
+(function () {
+  var STEPS = [
+    {
+      p: { log: [38, 122] },
+      arr: [],
+      text: '<strong>1. 트랜잭션 커밋:</strong> <code>outbox</code> 테이블에 행이 INSERT되면 DB는 이를 트랜잭션 로그(binlog / WAL)에 순차 기록합니다.'
+    },
+    {
+      p: { log: [38, 122], raw: [290, 122] },
+      arr: ['c-arr-1'],
+      text: '<strong>2. 로그 테일링:</strong> Debezium 같은 CDC 프로세스가 DB에 <code>SELECT</code>를 날리지 않고 트랜잭션 로그 스트림만 읽어 새 레코드를 감지합니다.'
+    },
+    {
+      p: { raw: [290, 122], msg: [543, 122] },
+      arr: ['c-arr-2'],
+      text: '<strong>3. 라우팅 및 변환:</strong> Outbox Event Router(SMT)가 DB 행 구조에서 불필요한 메타데이터를 걷어 내고 토픽명, 파티션 키(<code>aggregate_id</code>), 본문만 추출합니다.'
+    },
+    {
+      p: { msg: [733, 122] },
+      arr: ['c-arr-3'],
+      text: '<strong>4. 브로커 발행:</strong> 변환된 도메인 이벤트를 Kafka 토픽으로 발행합니다. CDC 커넥터가 마지막으로 읽은 로그 위치(offset)를 저장하므로 재시작 시에도 이어서 처리합니다.'
+    }
+  ];
+
+  var idx = 0;
+  var pieces = document.querySelectorAll('#c-log, #c-raw, #c-msg');
+  var arrows = ['c-arr-1', 'c-arr-2', 'c-arr-3'];
+  var prev = document.getElementById('cdc-prev');
+  var next = document.getElementById('cdc-next');
+  var count = document.getElementById('cdc-count');
+  var text = document.getElementById('cdc-text');
+
+  function show(i) {
+    idx = Math.max(0, Math.min(STEPS.length - 1, i));
+    var st = STEPS[idx];
+    for (var k = 0; k < pieces.length; k++) {
+      var el = pieces[k];
+      var key = el.id.replace('c-', '');
+      var pos = st.p[key];
+      if (pos) {
+        el.style.transform = 'translate(' + pos[0] + 'px,' + pos[1] + 'px)';
+        el.style.opacity = '1';
+      } else {
+        el.style.opacity = '0';
+      }
+    }
+    for (var a = 0; a < arrows.length; a++) {
+      document.getElementById(arrows[a]).style.opacity = st.arr.indexOf(arrows[a]) !== -1 ? '1' : '0';
+    }
+    count.textContent = (idx + 1) + ' / ' + STEPS.length;
+    text.innerHTML = st.text;
+    prev.disabled = idx === 0;
+    next.disabled = idx === STEPS.length - 1;
+  }
+
+  prev.addEventListener('click', function () { show(idx - 1); });
+  next.addEventListener('click', function () { show(idx + 1); });
+  show(0);
+})();
+</script>
+
+<p>CDC 방식은 DB 조회 부하가 없고 밀리초 단위의 지연만 발생하지만, CDC 커넥터가 멈춰 있는 동안 DB의 트랜잭션 로그(binlog/WAL)가 삭제되지 않도록 보존 기간을 넉넉히 잡아야 하며, Debezium·Kafka Connect 클러스터 운영이 뒤따른다.</p>
+
+<h2>두 구현 형태의 선택 기준</h2>
+
+<table>
+  <thead>
+    <tr><th>상황</th><th>권장 방식</th><th>이유</th></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>초기 서비스, 낮은~중간 트래픽</td>
+      <td><strong>Polling Publisher</strong></td>
+      <td>추가 인프라 없이 기존 앱/배치로 빠르게 구축 및 디버깅 가능</td>
+    </tr>
+    <tr>
+      <td>대용량 트래픽, 준실시간 발행 필수</td>
+      <td><strong>CDC (Transaction Log Tailing)</strong></td>
+      <td>DB 폴링 경합 없이 로그 스트림으로 높은 처리량과 낮은 지연 확보</td>
+    </tr>
+    <tr>
+      <td>DB를 자주 교체하거나 로그 접근 권한이 제한됨</td>
+      <td><strong>Polling Publisher</strong></td>
+      <td>표준 SQL만 있으면 동작하며 DB 엔진 종속성이 낮음</td>
+    </tr>
+  </tbody>
+</table>
+
+<h2 class="related">관련 문서</h2>
+<ul class="related">
+  <li><a href="트랜잭셔널-아웃박스-패턴.html">트랜잭셔널 아웃박스 패턴</a> — 릴레이 프로세스가 동작하는 전체 아키텍처 패턴</li>
+  <li><a href="../../../Messaging-System/메시지-브로커.md">메시지 브로커</a> — 릴레이가 이벤트를 전달하는 대상 시스템</li>
+  <li><a href="../../../Kafka/1)-Kafka-개념.md">Kafka 개념</a> — CDC 커넥터와 파티션 기반 이벤트 발행</li>
+</ul>
+
+</main>
+</body>
+</html>

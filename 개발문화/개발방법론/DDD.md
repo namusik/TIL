@@ -221,7 +221,7 @@ Alberto Brandolini가 고안한 **워크숍 기법**. 큰 벽에 포스트잇으
 
 - [TDD](TDD.md) — 테스트 주도 개발
 - [SDD](SDD.md) — 명세 주도 개발 (AI 시대)
-- [MSA란](../../MSA/MSA란.md)
+- [MSA란](../../CS-이론/소프트웨어-아키텍처/MSA/MSA란.md)
 
 ## 참조
 

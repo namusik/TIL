@@ -1,0 +1,617 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>IP — 인터넷 주소와 패킷 전달</title>
+<style>
+  :root {
+    --bg: #fafaf7; --card: #ffffff; --text: #1f2328; --muted: #59636e; --line: #d8dee4;
+    --accent: #0969da; --accent-soft: #ddf4ff; --warn: #cf222e; --warn-soft: #ffebe9;
+    --ok: #1a7f37; --ok-soft: #dafbe1; --code-bg: #f6f8fa;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif;
+    line-height: 1.75; font-size: 16px;
+  }
+  main { max-width: 880px; margin: 0 auto; padding: 48px 24px 96px; }
+  h1 { font-size: 2rem; margin: 0 0 8px; line-height: 1.3; }
+  h2 { font-size: 1.4rem; margin: 56px 0 16px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 1.12rem; margin: 32px 0 12px; }
+  h2, h3 { scroll-margin-top: 16px; }
+  p { margin: 12px 0; }
+  .meta { color: var(--muted); font-size: 0.92rem; margin-bottom: 32px; }
+  .lead { background: var(--card); border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 10px; padding: 18px 22px; margin: 20px 0; }
+  .analogy { background: var(--accent-soft); border-radius: 10px; padding: 14px 18px; margin: 16px 0; color: #0a3069; }
+  .analogy::before { content: "비유"; display: inline-block; font-weight: 700; background: var(--accent); color: #fff; border-radius: 4px; padding: 0 8px; margin-right: 10px; font-size: 0.85rem; }
+  .note { background: var(--code-bg); border-radius: 10px; padding: 14px 18px; margin: 16px 0; color: var(--muted); font-size: 0.95rem; }
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; background: var(--card); border-radius: 10px; overflow: hidden; font-size: 0.95rem; }
+  th, td { padding: 10px 14px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+  th { background: #f0f3f6; font-weight: 650; }
+  tr:last-child td { border-bottom: none; }
+  code { font-family: "SF Mono", Menlo, Consolas, monospace; font-size: 0.9em; background: var(--code-bg); padding: 2px 6px; border-radius: 4px; }
+  pre { background: #151b23; color: #e6edf3; padding: 18px 20px; border-radius: 10px; overflow-x: auto; font-size: 0.88rem; line-height: 1.6; }
+  pre code { background: none; padding: 0; color: inherit; }
+  a { color: var(--accent); }
+  .fig { margin: 20px 0; text-align: center; }
+  .fig img { max-width: 100%; height: auto; border: 1px solid var(--line); border-radius: 10px; background: #fff; }
+  .fig figcaption { color: var(--muted); font-size: 0.88rem; margin-top: 6px; }
+  .related li, .refs li { margin: 6px 0; }
+
+  /* ---------- 목차 ---------- */
+  .toc { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px 22px 12px; margin: 0 0 32px; }
+  .toc-title { margin: 0 0 8px; font-weight: 700; }
+  .toc ol { margin: 0; padding-left: 1.4em; columns: 2; column-gap: 32px; }
+  .toc > ol > li { break-inside: avoid; margin: 4px 0; }
+  .toc ul { margin: 2px 0 6px; padding-left: 1.1em; font-size: 0.88rem; list-style: disc; }
+  .toc ul li { margin: 1px 0; }
+  .toc a { text-decoration: none; }
+  .toc a:hover { text-decoration: underline; }
+  @media (max-width: 640px) { .toc ol { columns: 1; } }
+
+
+  h4 { font-size: 1rem; margin: 24px 0 8px; }
+  .callout { background: var(--warn-soft); border-radius: 10px; padding: 14px 18px; margin: 16px 0; }
+  .callout ul { margin: 8px 0; }
+  sup { font-size: 0.75em; }
+
+  /* ---------- IPv4 옥텟 ---------- */
+  .octets { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 16px 0; }
+  .octets i { font-style: normal; font-weight: 700; font-size: 1.5rem; color: var(--muted); }
+  .oct { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 8px 16px; text-align: center; }
+  .oct b { display: block; font-size: 1.4rem; }
+  .oct code { display: block; margin: 2px 0; }
+  .oct span { font-size: 0.8rem; color: var(--muted); }
+
+  /* ---------- CIDR 비트 막대 ---------- */
+  .bitbar { display: flex; height: 40px; margin: 16px 0; border-radius: 8px; overflow: hidden; border: 1px solid var(--line); font-size: 0.85rem; color: #fff; }
+  .bitbar > div { display: flex; align-items: center; justify-content: center; white-space: nowrap; overflow: hidden; }
+  .bitbar .net { background: var(--accent); }
+  .bitbar .host { background: #8250df; border-left: 2px solid #fff; }
+
+  /* ---------- 단편화 막대 ---------- */
+  .frag { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; margin: 16px 0; }
+  .frag-row { display: flex; align-items: center; gap: 12px; margin: 8px 0; }
+  .frag-label { width: 110px; font-size: 0.88rem; color: var(--muted); flex-shrink: 0; }
+  .frag-bar { display: flex; flex: 1; height: 38px; border-radius: 8px; overflow: hidden; border: 1px solid var(--line); }
+  .frag-bar > div { display: flex; align-items: center; justify-content: center; font-size: 0.82rem; color: #fff; border-right: 2px solid #fff; white-space: nowrap; overflow: hidden; }
+  .frag-bar > div:last-child { border-right: none; }
+  .frag .f0 { background: #57606a; }
+  .frag .f1 { background: #0969da; }
+  .frag .f2 { background: #8250df; }
+  .frag .f3 { background: #bf3989; }
+
+  /* ---------- 라우팅(TTL) 애니메이션 ---------- */
+  .rt-wrap { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 0 16px 12px; margin: 20px 0; }
+  .rt-head { position: sticky; top: 0; z-index: 3; background: var(--card); border-radius: 12px 12px 0 0; padding: 14px 0 10px; border-bottom: 1px solid var(--line); margin-bottom: 8px; }
+  .rt-tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+  .rt-tabs button { font: inherit; font-size: 0.88rem; padding: 5px 12px; border-radius: 999px; border: 1px solid var(--line); background: #fff; cursor: pointer; }
+  .rt-tabs button.on { background: var(--text); color: #fff; border-color: var(--text); }
+  .rt-ctrl { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+  .rt-ctrl button { font: inherit; font-size: 0.9rem; padding: 6px 14px; border-radius: 8px; border: 1px solid var(--line); background: #fff; cursor: pointer; }
+  .rt-ctrl button:disabled { opacity: 0.4; cursor: default; }
+  .rt-ctrl #rt-next { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .rt-count { margin-left: auto; font-size: 0.9rem; color: var(--muted); }
+  .rt-desc { background: var(--code-bg); border-radius: 8px; padding: 12px 16px; margin: 0; font-size: 0.95rem; min-height: 6.4em; }
+  svg.rt-svg { width: 100%; height: auto; display: block; }
+  svg.rt-svg .rt-link { stroke: #8c959f; stroke-width: 2.5; }
+  svg.rt-svg .rt-node rect { fill: #fff; stroke: #8c959f; stroke-width: 1.5; transition: stroke 0.3s, fill 0.3s; }
+  svg.rt-svg .rt-node.now rect { stroke: var(--accent); stroke-width: 3; fill: var(--accent-soft); }
+  svg.rt-svg .rt-node .n1 { font-size: 14px; font-weight: 700; text-anchor: middle; fill: var(--text); }
+  svg.rt-svg .rt-node .n2 { font-size: 12px; text-anchor: middle; fill: var(--muted); font-family: "SF Mono", Menlo, Consolas, monospace; }
+  svg.rt-svg .rt-pill { transition: transform 0.7s ease; }
+  svg.rt-svg .rt-pill rect { fill: var(--accent); transition: fill 0.3s; }
+  svg.rt-svg .rt-pill text { fill: #fff; font-size: 15px; font-weight: 700; text-anchor: middle; }
+  svg.rt-svg .rt-pill.drop rect { fill: var(--warn); }
+  svg.rt-svg .rt-pill.done rect { fill: var(--ok); }
+  svg.rt-svg .rt-icmp { fill: none; stroke: var(--warn); stroke-width: 2.5; stroke-dasharray: 7 5; opacity: 0; transition: opacity 0.4s; }
+  svg.rt-svg .rt-icmp.on { opacity: 1; }
+  svg.rt-svg .rt-icmplabel { font-size: 13px; font-weight: 700; text-anchor: middle; fill: var(--warn); opacity: 0; transition: opacity 0.4s; }
+  svg.rt-svg .rt-icmplabel.on { opacity: 1; }
+  @media (prefers-reduced-motion: reduce) {
+    svg.rt-svg .rt-pill, svg.rt-svg .rt-icmp, svg.rt-svg .rt-icmplabel { transition: none; }
+  }
+</style>
+</head>
+<body>
+<main>
+
+<h1>IP — 인터넷 주소와 패킷 전달</h1>
+<div class="meta">최종 업데이트: 2026-11-17 | IPv4(RFC 791) · IPv6(RFC 8200) 기준</div>
+
+<nav class="toc" aria-label="목차">
+  <p class="toc-title">목차</p>
+  <ol>
+    <li><a href="#concept">개념</a></li>
+    <li><a href="#history">배경/역사</a></li>
+    <li><a href="#role">IP가 하는 일과 안 하는 일</a></li>
+    <li><a href="#address">IP 주소 체계</a>
+      <ul>
+        <li><a href="#ipv4">IPv4 — 32비트</a></li>
+        <li><a href="#ipv6">IPv6 — 128비트</a></li>
+      </ul>
+    </li>
+    <li><a href="#public-private">공인 IP vs 사설 IP</a>
+      <ul>
+        <li><a href="#nat">NAT — 사설이 인터넷으로 나가는 법</a></li>
+        <li><a href="#special">특수 주소</a></li>
+      </ul>
+    </li>
+    <li><a href="#cidr">서브넷과 CIDR</a>
+      <ul>
+        <li><a href="#why-split">왜 네트워크 / 호스트로 나누나</a></li>
+      </ul>
+    </li>
+    <li><a href="#header">IP 패킷 헤더 핵심 필드</a></li>
+    <li><a href="#routing">라우팅 — 패킷이 목적지를 찾아가는 법</a></li>
+    <li><a href="#mtu">MTU와 단편화 — 한 번에 보낼 수 있는 크기</a>
+      <ul>
+        <li><a href="#fragmentation">단편화(Fragmentation) — 큰 패킷을 쪼갠다</a></li>
+        <li><a href="#pmtud">경로 MTU 탐색(PMTUD) — 길 전체의 한계를 알아낸다</a></li>
+        <li><a href="#mtu-values">MTU가 달라지는 곳</a></li>
+        <li><a href="#mtu-check">내 환경의 MTU 확인하기 (Linux)</a></li>
+      </ul>
+    </li>
+    <li><a href="#summary">정리</a></li>
+    <li><a href="#related">관련 문서</a></li>
+    <li><a href="#refs">출처</a></li>
+  </ol>
+</nav>
+
+<h2 id="concept">개념</h2>
+
+<div class="lead">
+<strong>IP(Internet Protocol)</strong>는 데이터를 <strong>목적지까지 어디로 보낼지(주소)와 어떤 경로로 보낼지(라우팅)</strong>를 책임지는 네트워크 계층(L3) 프로토콜이다.
+인터넷의 모든 통신은 IP 주소를 향해 <strong>패킷</strong> 단위로 쪼개져 전달된다.
+</div>
+
+<div class="analogy">
+택배 송장 시스템이다. 모든 소포(패킷)에는 <strong>받는 주소(목적지 IP)와 보내는 주소(출발지 IP)</strong>가 적힌 송장이 붙고, 여러 <strong>중계소(라우터)</strong>를 거쳐 목적지로 배달된다.
+단, IP는 "반드시 도착한다"를 보장하지 않는다. 그건 등기우편(<a href="TCP/TCP.html">TCP</a>)의 몫이다.
+</div>
+
+<p>핵심은 IP가 <strong>"배달은 하되 도착은 보장하지 않는"(best-effort)</strong> 프로토콜이라는 점이다. 순서·유실·중복을 책임지지 않으며, 그 신뢰성은 위 계층의 TCP가 얹어 완성한다. 그래서 둘을 묶어 <strong>TCP/IP</strong>라 부른다 (<a href="../네트워크-모델/TCP-IP-Model.md">TCP-IP-Model</a>).</p>
+
+<h2 id="history">배경/역사</h2>
+
+<table>
+  <thead>
+    <tr><th>시기</th><th>내용</th></tr>
+  </thead>
+  <tbody>
+    <tr><td>1981</td><td><strong>RFC 791</strong>로 <strong>IPv4</strong> 표준화 (Jon Postel, DARPA). 32비트 주소</td></tr>
+    <tr><td>1990년대</td><td>인터넷 폭증으로 <strong>IPv4 주소 고갈</strong> 우려 → NAT·CIDR로 수명 연장</td></tr>
+    <tr><td>1998</td><td><strong>IPv6</strong> 최초 규격(RFC 2460). 128비트 주소</td></tr>
+    <tr><td>2011</td><td>IANA의 IPv4 최상위 주소 풀 <strong>공식 고갈</strong></td></tr>
+    <tr><td>2017</td><td>IPv6 표준 갱신(<strong>RFC 8200</strong>). 현재 IPv4와 병행 사용</td></tr>
+  </tbody>
+</table>
+
+<p>IPv4 주소는 약 <strong>43억 개</strong>(2<sup>32</sup>)뿐이라 일찍 고갈됐다. 이를 <strong>NAT</strong>(사설↔공인 변환)와 <strong>CIDR</strong>(주소 효율 배분)로 버티는 한편, 근본 해결책으로 <strong>IPv6</strong>(2<sup>128</sup>, 사실상 무한)가 나왔다.</p>
+
+<h2 id="role">IP가 하는 일과 안 하는 일</h2>
+
+<table>
+  <thead>
+    <tr><th>구분</th><th>내용</th></tr>
+  </thead>
+  <tbody>
+    <tr><td><strong>하는 일</strong></td><td>주소 지정(addressing), 경로 결정(routing), 패킷 분할·재조립(<a href="#mtu">MTU와 단편화</a>)</td></tr>
+    <tr><td><strong>안 하는 일</strong></td><td>도착 보장 ❌, 순서 보장 ❌, 중복 방지 ❌</td></tr>
+  </tbody>
+</table>
+
+<p>안 하는 일들은 전부 <strong>TCP가 ACK·시퀀스·재전송으로 보완</strong>한다. IP는 "일단 최선을 다해 보낸다"까지만 책임진다.</p>
+
+<h2 id="address">IP 주소 체계</h2>
+
+<h3 id="ipv4">IPv4 — 32비트</h3>
+
+<p>32비트를 <strong>8비트씩 4덩이(옥텟)</strong>로 나눠 점으로 구분하고, 각 덩이를 0~255 십진수로 쓴다.</p>
+
+<div class="octets" role="img" aria-label="192.168.0.1은 8비트 옥텟 네 개로 이루어진다">
+  <div class="oct"><b>192</b><code>11000000</code><span>8비트</span></div><i>.</i>
+  <div class="oct"><b>168</b><code>10101000</code><span>8비트</span></div><i>.</i>
+  <div class="oct"><b>0</b><code>00000000</code><span>8비트</span></div><i>.</i>
+  <div class="oct"><b>1</b><code>00000001</code><span>8비트</span></div>
+</div>
+
+<p>각 덩이(옥텟)는 8비트라 0~255이고, 4덩이를 합쳐 32비트다. 위 주소 <code>192.168.0.1</code>은 사실 <code>11000000 10101000 00000000 00000001</code>이라는 32비트 숫자를 읽기 쉽게 쓴 것이다.</p>
+
+<h3 id="ipv6">IPv6 — 128비트</h3>
+
+<p>128비트를 16비트씩 8덩이로 나눠 <strong>16진수</strong>와 콜론으로 쓴다. 주소가 사실상 무한해 고갈 문제가 없다. 연속된 0 묶음은 <code>::</code>로 한 번 줄여 쓸 수 있다.</p>
+
+<pre><code>2001:0db8:85a3:0000:0000:8a2e:0370:7334
+2001:db8:85a3::8a2e:370:7334      # 연속된 0과 앞자리 0을 줄인 형태</code></pre>
+
+<h2 id="public-private">공인 IP vs 사설 IP</h2>
+
+<p>IP 주소는 <strong>인터넷 전체에서 유일한 공인 IP</strong>와, <strong>내부망에서만 쓰는 사설 IP</strong>로 나뉜다. 사설 대역은 <strong>RFC 1918</strong>로 예약돼 있다.</p>
+
+<table>
+  <thead>
+    <tr><th>구분</th><th>범위 (실제 IP 범위)</th><th>용도</th></tr>
+  </thead>
+  <tbody>
+    <tr><td rowspan="3"><strong>사설 (Private)</strong></td><td><code>10.0.0.0/8</code> → <code>10.0.0.0</code> ~ <code>10.255.255.255</code></td><td>대규모 내부망 (기업·클라우드 VPC)</td></tr>
+    <tr><td><code>172.16.0.0/12</code> → <code>172.16.0.0</code> ~ <code>172.31.255.255</code></td><td>중간 규모</td></tr>
+    <tr><td><code>192.168.0.0/16</code> → <code>192.168.0.0</code> ~ <code>192.168.255.255</code></td><td>가정·소규모</td></tr>
+    <tr><td><strong>공인 (Public)</strong></td><td>위 대역 외 전부</td><td>인터넷에서 직접 도달 가능</td></tr>
+  </tbody>
+</table>
+
+<p>이 세 대역은 <strong>RFC 1918로 고정</strong>돼 있어 아무 숫자나 사설로 쓸 수 없다. 예컨대 <code>101.0.0.0</code>은 사설이 아니라 인터넷상의 <strong>공인 IP</strong>다.</p>
+
+<div class="callout">
+<strong>주의 — "10·172·192로 시작하면 다 사설"이 아니다.</strong> 첫 칸만 같다고 사설이 아니라 대역이 칼같이 정해져 있다.
+<ul>
+  <li><strong>10</strong>: 첫 칸이 10이면 전부 사설 ✅</li>
+  <li><strong>172</strong>: 두 번째 칸이 <strong>16~31일 때만</strong> 사설. <code>172.15.x.x</code>·<code>172.32.x.x</code>는 <strong>공인</strong></li>
+  <li><strong>192</strong>: 두 번째 칸이 <strong>168일 때만</strong> 사설. <code>192.167.x.x</code>·<code>192.169.x.x</code>는 <strong>공인</strong></li>
+</ul>
+그래서 <code>192.168.0.1</code>은 집 공유기에서 늘 보지만, <code>192.1.1.1</code>은 인터넷의 남의 주소다.
+</div>
+
+<p>예를 들어 서버 로그에 찍힌 <code>10.40.159.217</code>은 <strong>사설 IP</strong>(10 대역, 사내·VPC 내부 서버)이고, <code>210.206.88.80</code>은 <strong>공인 IP</strong>(인터넷상의 상대 서버)다. 사내 서버가 사설 IP를 쓰는 이유가 이 RFC 1918 대역이다.</p>
+
+<h3 id="nat">NAT — 사설이 인터넷으로 나가는 법</h3>
+
+<p>사설 IP는 인터넷에서 직접 못 쓴다. 그래서 외부로 나갈 때 <strong>NAT(Network Address Translation)</strong>가 사설 IP를 공인 IP로 <strong>변환</strong>한다. IPv4 고갈을 늦춘 핵심 기술이다.</p>
+
+<div class="analogy">
+회사 대표 전화번호(공인 IP) 하나로 수많은 내선(사설 IP)이 외부와 통화하는 것이다. 나갈 땐 대표번호로 보이고, 들어온 응답은 교환원(NAT)이 알맞은 내선으로 연결한다.
+</div>
+
+<h4>세션 테이블 — 돌아올 응답을 짝지어 기억하는 표</h4>
+
+<p>NAT가 나가는 패킷의 출발지를 공인 IP로 덮어쓰면, 돌아온 응답만 봐서는 <strong>원래 어느 사설 호스트 것이었는지 알 수 없다.</strong> 그래서 NAT는 내보낼 때마다 <strong>"누가 → 어디로 나갔다"는 매핑을 표에 기록</strong>해 두는데, 이게 <strong>세션 테이블</strong>(NAT translation table / connection tracking table, 리눅스에선 <code>conntrack</code>)이다. 응답이 오면 이 표를 뒤져 원래 사설 IP·포트로 <strong>역변환</strong>해 돌려준다.</p>
+
+<table>
+  <thead>
+    <tr><th>내부(사설)</th><th>공인(변환 후)</th><th>목적지</th><th>프로토콜</th></tr>
+  </thead>
+  <tbody>
+    <tr><td><code>10.40.159.217:51000</code></td><td><code>210.x.x.x:40001</code></td><td><code>210.206.88.80:443</code></td><td>TCP</td></tr>
+    <tr><td><code>10.40.159.218:52344</code></td><td><code>210.x.x.x:40002</code></td><td><code>8.8.8.8:53</code></td><td>UDP</td></tr>
+  </tbody>
+</table>
+
+<p>핵심은 <strong>포트까지 함께 기록</strong>한다는 점이다. 공인 IP는 하나뿐인데 내부 호스트는 다수이므로, 포트 번호로 구분한다. 이렇게 포트까지 변환해 하나의 공인 IP를 공유하는 방식을 <strong>PAT(Port Address Translation)</strong> 또는 <strong>NAPT</strong>라 부른다. "대표번호 하나로 여러 내선"이 가능한 게 이 포트 구분 덕이다. 포트가 무엇인지는 <a href="../port-vs-socket.html">port-vs-socket</a>에서 다룬다.</p>
+
+<p>세션 테이블의 각 엔트리는 메모리가 유한하므로 <strong>일정 시간 트래픽이 없으면(idle) 타이머가 만료되며 삭제</strong>된다. 이 idle 만료가 오래 열어두는 TCP 연결(커넥션 풀 등)을 말없이 끊는 원인이 되는데, 이 실무 이슈는 <a href="../방화벽.md">방화벽</a> 문서에서 다룬다.</p>
+
+<div class="note">
+NAT가 L3에서 출발지 IP를 <strong>덮어쓰는</strong> 것과 달리, HTTP(L7)에서는 프록시가 원래 클라이언트 IP를 <strong>X-Forwarded-For</strong> 헤더에 <strong>적어서</strong> 전달한다. 로드밸런서 뒤에서 실제 클라이언트 IP를 얻는 방법(과 위조 방어)은 <a href="HTTP/HTTP.md">HTTP — 프록시와 클라이언트 IP</a>를 참고.
+</div>
+
+<h3 id="special">특수 주소</h3>
+
+<table>
+  <thead>
+    <tr><th>주소</th><th>의미</th></tr>
+  </thead>
+  <tbody>
+    <tr><td><code>127.0.0.1</code></td><td><strong>루프백</strong> — 자기 자신 (localhost)</td></tr>
+    <tr><td><code>0.0.0.0</code></td><td>"모든 주소" / 미지정 (서버가 전체 인터페이스 listen)</td></tr>
+    <tr><td><code>255.255.255.255</code></td><td>브로드캐스트 (같은 망 전체)</td></tr>
+  </tbody>
+</table>
+
+<h2 id="cidr">서브넷과 CIDR</h2>
+
+<p>하나의 IP 주소는 <strong>네트워크 부분 + 호스트 부분</strong>으로 나뉜다. 어디까지가 네트워크인지를 <strong>서브넷 마스크</strong>가 정하고, 이를 간결히 쓴 게 <strong>CIDR 표기</strong>다.</p>
+
+<h3 id="why-split">왜 네트워크 / 호스트로 나누나</h3>
+
+<p>전 세계 IP가 약 43억 개인데, 구분이 없다면 라우터는 <strong>개별 주소를 전부 외워</strong> 일일이 길을 판단해야 한다. 불가능하다. 그래서 주소를 <strong>앞부분(네트워크) + 뒷부분(호스트)</strong>으로 쪼개고, 라우터는 <strong>네트워크 부분만 보고</strong> "10.40.x.x로 시작하는 건 전부 저쪽 망으로" 한 줄로 처리한다. 수많은 주소를 한 줄로 압축하는 것이다.</p>
+
+<div class="analogy">
+우편 시스템이다. 집배원은 전국 모든 집 주소를 외우지 않는다. <strong>우편번호(네트워크 부분)</strong>로 "이건 해운대구로" 큰 분류만 하고, 해운대 우체국에 도착한 뒤 <strong>상세주소(호스트 부분)</strong>로 "몇 동 몇 호"를 찾는다.
+</div>
+
+<p>둘은 쓰는 주체도 시점도 다르다.</p>
+
+<table>
+  <thead>
+    <tr><th>구분</th><th>누가 쓰나</th><th>무슨 일에 쓰나</th></tr>
+  </thead>
+  <tbody>
+    <tr><td><strong>네트워크 부분</strong></td><td>라우터 (망과 망 사이)</td><td>"어느 <strong>망</strong>으로 보낼까" — 망 간 배달</td></tr>
+    <tr><td><strong>호스트 부분</strong></td><td>도착한 망의 스위치</td><td>"그 망 안의 어느 <strong>기기</strong>냐" — 망 내 배달</td></tr>
+  </tbody>
+</table>
+
+<p>가장 중요한 기능은 <strong>"목적지가 내 망 안이냐 밖이냐"의 판단</strong>이다. 호스트는 패킷을 보낼 때 서브넷 마스크로 내 네트워크 부분과 목적지의 네트워크 부분을 비교한다. 내 IP가 <code>192.168.0.10/24</code>이면 내 네트워크 부분은 <code>192.168.0</code>이다.</p>
+
+<table>
+  <thead>
+    <tr><th>목적지</th><th>네트워크 부분 비교</th><th>판단</th><th>보내는 방법</th></tr>
+  </thead>
+  <tbody>
+    <tr><td><code>192.168.0.20</code></td><td>앞부분이 같음</td><td>같은 망</td><td>라우터 없이 <strong>직접 통신</strong>(ARP)</td></tr>
+    <tr><td><code>10.40.159.7</code></td><td>앞부분이 다름</td><td>딴 망</td><td>내 힘으로 못 가니 <strong>게이트웨이(라우터)로 전달</strong></td></tr>
+  </tbody>
+</table>
+
+<p>이 구분이 없으면 호스트는 패킷을 직접 보낼지 게이트웨이로 보낼지조차 정할 수 없다.</p>
+
+<p><code>/24</code>는 앞 24비트가 네트워크 부분이라는 뜻이다. 나머지 8비트가 호스트 부분이라 <code>192.168.0.0 ~ 192.168.0.255</code>(256개 주소)가 한 망이다.</p>
+
+<div class="bitbar" role="img" aria-label="/24는 32비트 중 앞 24비트가 네트워크, 뒤 8비트가 호스트">
+  <div class="net" style="flex:24">네트워크 24비트 · 192.168.0</div>
+  <div class="host" style="flex:8">호스트 8비트</div>
+</div>
+
+<table>
+  <thead>
+    <tr><th>CIDR</th><th>네트워크 비트</th><th>호스트 수(대략)</th><th>예</th></tr>
+  </thead>
+  <tbody>
+    <tr><td><code>/8</code></td><td>8</td><td>약 1,677만</td><td><code>10.0.0.0/8</code></td></tr>
+    <tr><td><code>/16</code></td><td>16</td><td>약 6.5만</td><td><code>192.168.0.0/16</code></td></tr>
+    <tr><td><code>/24</code></td><td>24</td><td>256</td><td><code>192.168.0.0/24</code></td></tr>
+    <tr><td><code>/32</code></td><td>32</td><td>1 (단일 호스트)</td><td>방화벽에 IP 1개 지정 시</td></tr>
+  </tbody>
+</table>
+
+<div class="note">
+백엔드 실무에서 CIDR은 <strong>VPC 서브넷 설계, 보안 그룹 규칙</strong>에 그대로 쓰인다. 예를 들어 보안 그룹에 <code>10.40.0.0/16</code>을 허용하면 "10.40.x.x 사내망 전체"를, <code>/32</code>로 쓰면 "딱 그 IP 하나"를 뜻한다. 서브넷 심화는 <a href="../vpc-개념.md">VPC 개념</a>을 참고.
+</div>
+
+<h2 id="header">IP 패킷 헤더 핵심 필드</h2>
+
+<p>모든 패킷 앞에는 IP 헤더가 붙는다. 옵션이 없는 IPv4 헤더는 <strong>20바이트</strong>이고, tcpdump로 보던 정보들이 여기서 나온다.</p>
+
+<table>
+  <thead>
+    <tr><th>필드</th><th>역할</th></tr>
+  </thead>
+  <tbody>
+    <tr><td><strong>출발지 IP / 목적지 IP</strong></td><td>누가 → 어디로</td></tr>
+    <tr><td><strong>TTL</strong> (Time To Live)</td><td>라우터(홉)를 지날 때마다 1씩 감소. <strong>0이 되면 폐기</strong> → 무한 순환 방지</td></tr>
+    <tr><td><strong>Protocol</strong></td><td>상위 프로토콜 번호 (TCP=6, UDP=17, ICMP=1)</td></tr>
+    <tr><td><strong>Total Length</strong></td><td>패킷 전체 크기 (헤더 + 데이터)</td></tr>
+    <tr><td><strong>Identification / Flags(DF, MF) / Fragment Offset</strong></td><td>패킷이 링크의 MTU보다 클 때 <strong>쪼개고 다시 맞추는</strong> 데 쓰는 필드 (<a href="#mtu">MTU와 단편화</a>)</td></tr>
+  </tbody>
+</table>
+
+<div class="note">
+TTL은 "소포가 너무 오래 떠돌면 폐기"하는 유통기한이다. 라우팅이 꼬여 패킷이 무한히 도는 걸 막는다. <code>traceroute</code>가 바로 이 TTL을 1씩 늘려가며 경로상의 라우터를 알아내는 도구다. 아래 라우팅 절의 애니메이션에서 직접 볼 수 있다.
+</div>
+
+<h2 id="routing">라우팅 — 패킷이 목적지를 찾아가는 법</h2>
+
+<p>IP 패킷은 한 번에 목적지로 가지 않고, <strong>라우터(중계소)를 여러 번 거치며(홉, hop)</strong> 전달된다. 각 라우터는 목적지 IP를 보고 <strong>다음 홉</strong>으로 넘긴다.</p>
+
+<ul>
+  <li><strong>게이트웨이</strong>: 내 네트워크 밖으로 나가는 출입구(보통 라우터). 다른 망으로 갈 땐 일단 게이트웨이로 보낸다.</li>
+  <li>각 라우터는 라우팅 테이블을 보고 "이 목적지는 저쪽으로" 결정 → 홉을 거듭해 도달한다.</li>
+  <li>이 과정에서 IP는 <strong>경로만 책임</strong>지고, 중간에 패킷이 유실돼도 IP 자체는 재전송하지 않는다 (TCP가 담당).</li>
+</ul>
+
+<p>아래에서 패킷 하나가 홉을 지나며 TTL이 줄어드는 모습을 본다. 위 탭으로 <code>traceroute</code>가 경로를 알아내는 원리도 볼 수 있다.</p>
+
+<div class="rt-wrap">
+  <div class="rt-head">
+    <div class="rt-tabs">
+      <button type="button" id="rt-tab-normal" class="on">일반 전송 (TTL=64)</button>
+      <button type="button" id="rt-tab-trace">traceroute 원리 (TTL=2)</button>
+    </div>
+    <div class="rt-ctrl">
+      <button id="rt-prev" type="button">◀ 이전</button>
+      <button id="rt-next" type="button">다음 ▶</button>
+      <span class="rt-count" id="rt-count">1 / 5</span>
+    </div>
+    <p class="rt-desc" id="rt-desc"></p>
+  </div>
+  <svg class="rt-svg" viewBox="0 0 900 290" role="img" aria-label="패킷이 게이트웨이와 라우터를 거치며 TTL이 줄어드는 과정">
+    <line class="rt-link" x1="150" y1="150" x2="210" y2="150"/>
+    <line class="rt-link" x1="330" y1="150" x2="390" y2="150"/>
+    <line class="rt-link" x1="510" y1="150" x2="570" y2="150"/>
+    <line class="rt-link" x1="690" y1="150" x2="750" y2="150"/>
+
+    <g class="rt-node" id="rt-n0"><rect x="30" y="110" width="120" height="80" rx="10"/><text class="n1" x="90" y="145">출발 호스트</text><text class="n2" x="90" y="168">10.40.159.217</text></g>
+    <g class="rt-node" id="rt-n1"><rect x="210" y="110" width="120" height="80" rx="10"/><text class="n1" x="270" y="145">게이트웨이</text><text class="n2" x="270" y="168">10.40.159.1</text></g>
+    <g class="rt-node" id="rt-n2"><rect x="390" y="110" width="120" height="80" rx="10"/><text class="n1" x="450" y="145">라우터 1</text><text class="n2" x="450" y="168">홉 2</text></g>
+    <g class="rt-node" id="rt-n3"><rect x="570" y="110" width="120" height="80" rx="10"/><text class="n1" x="630" y="145">라우터 2</text><text class="n2" x="630" y="168">홉 3</text></g>
+    <g class="rt-node" id="rt-n4"><rect x="750" y="110" width="120" height="80" rx="10"/><text class="n1" x="810" y="145">목적지 호스트</text><text class="n2" x="810" y="168">210.206.88.80</text></g>
+
+    <g class="rt-pill" id="rt-pill"><rect x="-60" y="50" width="120" height="36" rx="18"/><text id="rt-pill-text" x="0" y="74">TTL 64</text></g>
+
+    <path class="rt-icmp" id="rt-icmp" d="M 450 205 L 450 245 L 100 245 L 100 205" marker-end="url(#rt-arrow)"/>
+    <text class="rt-icmplabel" id="rt-icmplabel" x="275" y="238">ICMP Time Exceeded</text>
+    <defs><marker id="rt-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#cf222e"/></marker></defs>
+  </svg>
+</div>
+
+<script>
+(function () {
+  var C = [90, 270, 450, 630, 810];
+  var SCEN = {
+    normal: [
+      { n: 0, ttl: 64, t: '출발 호스트가 패킷을 만든다. 목적지가 내 망 밖이라 <strong>게이트웨이</strong>로 보내기로 하고, IP 헤더에 TTL 초기값(<code>64</code>)을 적는다. 초기값은 OS마다 다르고 Linux는 보통 64다.' },
+      { n: 1, ttl: 63, t: '<strong>게이트웨이</strong>가 라우팅 테이블에서 목적지에 맞는 <strong>다음 홉</strong>을 찾는다. 내보내기 전에 TTL을 1 줄여(<code>64 → 63</code>) 넘긴다.' },
+      { n: 2, ttl: 62, t: '<strong>라우터 1</strong>도 같은 일을 한다. 다음 홉을 정하고 TTL을 1 줄인다(<code>63 → 62</code>). 라우터는 목적지 IP만 보고, 패킷 안의 데이터는 보지 않는다.' },
+      { n: 3, ttl: 61, t: '<strong>라우터 2</strong>가 TTL을 또 1 줄여(<code>62 → 61</code>) 목적지 쪽으로 넘긴다.' },
+      { n: 4, ttl: 61, done: true, t: '<strong>목적지 호스트</strong>가 받는다. 라우터 3대를 지나 TTL이 3 줄었다. 헤더의 <code>Protocol</code> 값(<code>6</code>이면 TCP)을 보고 위 계층으로 올려 보낸다. 중간에 어느 라우터도 패킷을 재전송하지 않았다.' }
+    ],
+    trace: [
+      { n: 0, ttl: 2, t: '<code>traceroute</code>는 일부러 TTL을 작게 해서 보낸다. 이번에는 <strong>TTL=2</strong>로 출발한다.' },
+      { n: 1, ttl: 1, t: '<strong>게이트웨이</strong>가 TTL을 1 줄여(<code>2 → 1</code>) 넘긴다. 아직 0이 아니라 계속 간다.' },
+      { n: 2, ttl: 0, drop: true, t: '<strong>라우터 1</strong>이 TTL을 줄이자 <strong>0</strong>이 된다. 0이 된 패킷은 <strong>폐기</strong>한다. 목적지에 닿지 못했다.' },
+      { n: 2, ttl: 0, drop: true, icmp: true, t: '폐기한 라우터는 출발지에게 <strong>ICMP Time Exceeded</strong>를 돌려보낸다. 이 응답의 출발지 IP가 라우터 1이라서, 출발 호스트는 <strong>두 번째 홉의 주소</strong>를 알게 된다. TTL을 1, 2, 3…으로 늘려 가며 보내면 경로상의 라우터를 순서대로 알아낼 수 있다.' }
+    ]
+  };
+
+  var cur = 'normal', idx = 0;
+  var prev = document.getElementById('rt-prev');
+  var next = document.getElementById('rt-next');
+  var count = document.getElementById('rt-count');
+  var desc = document.getElementById('rt-desc');
+  var pill = document.getElementById('rt-pill');
+  var pillText = document.getElementById('rt-pill-text');
+  var icmp = document.getElementById('rt-icmp');
+  var icmpLabel = document.getElementById('rt-icmplabel');
+  var tabN = document.getElementById('rt-tab-normal');
+  var tabT = document.getElementById('rt-tab-trace');
+  var nodes = [0, 1, 2, 3, 4].map(function (i) { return document.getElementById('rt-n' + i); });
+
+  function render() {
+    var steps = SCEN[cur];
+    idx = Math.max(0, Math.min(steps.length - 1, idx));
+    var st = steps[idx];
+    pill.style.transform = 'translate(' + C[st.n] + 'px, 0)';
+    pill.setAttribute('class', 'rt-pill' + (st.drop ? ' drop' : '') + (st.done ? ' done' : ''));
+    pillText.textContent = st.drop ? 'TTL 0 ✗ 폐기' : 'TTL ' + st.ttl;
+    nodes.forEach(function (g, i) { g.setAttribute('class', 'rt-node' + (i === st.n ? ' now' : '')); });
+    icmp.setAttribute('class', 'rt-icmp' + (st.icmp ? ' on' : ''));
+    icmpLabel.setAttribute('class', 'rt-icmplabel' + (st.icmp ? ' on' : ''));
+    count.textContent = (idx + 1) + ' / ' + steps.length;
+    desc.innerHTML = st.t;
+    prev.disabled = idx === 0;
+    next.disabled = idx === steps.length - 1;
+    tabN.setAttribute('class', cur === 'normal' ? 'on' : '');
+    tabT.setAttribute('class', cur === 'trace' ? 'on' : '');
+  }
+  function pick(name) { cur = name; idx = 0; render(); }
+
+  prev.addEventListener('click', function () { idx--; render(); });
+  next.addEventListener('click', function () { idx++; render(); });
+  tabN.addEventListener('click', function () { pick('normal'); });
+  tabT.addEventListener('click', function () { pick('trace'); });
+  render();
+})();
+</script>
+
+<h2 id="mtu">MTU와 단편화 — 한 번에 보낼 수 있는 크기</h2>
+
+<p><strong>MTU(Maximum Transmission Unit)</strong>는 네트워크 링크(인터페이스) 하나가 한 번에 실어 보낼 수 있는 <strong>IP 패킷의 최대 크기</strong>다. 이더넷은 보통 <strong>1500바이트</strong>다. 링크마다 값이 다르고, 패킷이 지나는 길에서 가장 작은 MTU가 그 경로의 한계가 된다.</p>
+
+<div class="analogy">
+터널의 높이 제한이다. 트럭(패킷)이 아무리 커도 그 터널의 제한 높이를 넘으면 통과하지 못한다. 도로(링크)마다 이 제한이 따로 있다.
+</div>
+
+<table>
+  <thead>
+    <tr><th>구분</th><th>무엇의 최대 크기인가</th><th>이더넷 기준</th><th>속한 계층</th></tr>
+  </thead>
+  <tbody>
+    <tr><td><strong>MTU</strong></td><td>IP 패킷 전체 (IP 헤더 + 상위 헤더 + 데이터)</td><td>1500</td><td>링크(L2) 속성, IP(L3)가 사용</td></tr>
+    <tr><td><strong>MSS</strong></td><td>TCP 세그먼트 안의 <strong>데이터만</strong></td><td>1500 − 20(IP) − 20(TCP) = <strong>1460</strong></td><td>TCP(L4)</td></tr>
+  </tbody>
+</table>
+
+<p>MTU는 TCP 개념이 아니다. TCP는 아래 계층이 알려 준 MTU로 MSS를 계산해서 쓸 뿐이다. UDP는 MSS가 없어서 MTU를 넘으면 IP 단편화에 그대로 맡긴다. 이더넷 프레임 자체의 헤더(14바이트)와 FCS(4바이트)는 MTU에 포함하지 않는다. TCP 쪽 설명은 <a href="TCP/TCP.html#segment-mss">TCP의 세그먼트와 MSS</a>를 참고.</p>
+
+<h3 id="fragmentation">단편화(Fragmentation) — 큰 패킷을 쪼갠다</h3>
+
+<p>패킷이 지나갈 링크의 MTU보다 크면 IPv4는 패킷을 <strong>여러 조각으로 쪼개서</strong> 보낸다. 조각들은 <strong>같은 Identification 값</strong>을 달고, 어디서부터 시작하는지(<strong>Fragment Offset</strong>)와 뒤에 더 있는지(<strong>MF</strong> 플래그)를 헤더에 적는다. 쪼갠 조각을 다시 합치는 일은 중간 라우터가 아니라 <strong>목적지 호스트</strong>만 한다.</p>
+
+<p>예를 들어 IP 헤더 20바이트 + 데이터 3980바이트, 총 4000바이트짜리 패킷이 MTU 1500 링크를 지나면 다음처럼 쪼개진다.</p>
+
+<div class="frag" role="img" aria-label="4000바이트 패킷이 MTU 1500 링크에서 세 조각으로 쪼개진다">
+  <div class="frag-row">
+    <span class="frag-label">원본</span>
+    <div class="frag-bar"><div class="f0" style="flex:3980">IP 헤더 20 + 데이터 3980 = 4000바이트</div></div>
+  </div>
+  <div class="frag-row">
+    <span class="frag-label">MTU 1500 이후</span>
+    <div class="frag-bar">
+      <div class="f1" style="flex:1480">조각 1 · 1480B</div>
+      <div class="f2" style="flex:1480">조각 2 · 1480B</div>
+      <div class="f3" style="flex:1020">조각 3 · 1020B</div>
+    </div>
+  </div>
+</div>
+
+<table>
+  <thead>
+    <tr><th>조각</th><th>IP 헤더</th><th>데이터</th><th>Fragment Offset</th><th>MF</th><th>전체 길이</th></tr>
+  </thead>
+  <tbody>
+    <tr><td>1</td><td>20</td><td>1480</td><td>0</td><td>1</td><td>1500</td></tr>
+    <tr><td>2</td><td>20</td><td>1480</td><td>185 (= 1480 ÷ 8)</td><td>1</td><td>1500</td></tr>
+    <tr><td>3</td><td>20</td><td>1020</td><td>370 (= 2960 ÷ 8)</td><td>0 (마지막)</td><td>1040</td></tr>
+  </tbody>
+</table>
+
+<p>Fragment Offset은 8바이트 단위로 적는다. 그래서 조각의 데이터 크기는 마지막 조각을 빼고 8의 배수여야 하고, 1500 − 20 = 1480이 그 조건에 맞는다.</p>
+
+<p>단편화에는 비용이 있다. 조각 하나만 유실돼도 목적지가 원래 패킷을 복원하지 못해 <strong>전체를 다시 보내야</strong> 하고, 라우터와 호스트가 쪼개고 합치는 일도 부담이다. 그래서 TCP는 처음부터 MTU에 맞춰 MSS를 정해 단편화가 생기지 않게 한다. IPv6는 아예 라우터가 단편화하지 않고, 필요하면 <strong>보내는 호스트만</strong> 쪼갠다.</p>
+
+<h3 id="pmtud">경로 MTU 탐색(PMTUD) — 길 전체의 한계를 알아낸다</h3>
+
+<p>출발 호스트는 경로 중간 링크들의 MTU를 미리 모른다. 그래서 <strong>PMTUD(Path MTU Discovery)</strong>로 알아낸다.</p>
+
+<ol>
+  <li>송신 측이 패킷에 <strong>DF(Don't Fragment) 비트</strong>를 켜서 보낸다. "쪼개지 말고, 크면 버려라"는 뜻이다. Linux의 TCP는 기본으로 이렇게 보낸다.</li>
+  <li>MTU보다 큰 패킷을 만난 라우터가 패킷을 <strong>버리고</strong>, 출발지에게 <strong>ICMP "Fragmentation Needed"</strong>(IPv4, Type 3 Code 4)를 돌려보낸다. 이 메시지에 그 링크의 MTU가 들어 있다. IPv6에서는 ICMPv6 <strong>Packet Too Big</strong>이다.</li>
+  <li>송신 측이 알려 준 MTU에 맞춰 패킷 크기를 줄여 다시 보낸다. TCP라면 이때 세그먼트 크기(MSS)가 줄어든다.</li>
+</ol>
+
+<p>이 탐색은 ICMP 메시지가 돌아와야 동작한다. 방화벽이 ICMP를 통째로 막으면 "너무 크다"는 알림이 출발지에 닿지 않아, 큰 패킷이 아무 설명 없이 사라진다. <strong>작은 요청은 되는데 큰 응답이 멈추는</strong> 증상이 이 PMTUD 블랙홀의 전형적인 모습이다. 터널이나 VPN, 컨테이너 오버레이처럼 MTU가 줄어드는 구간에서 자주 생기고, 해결은 MTU를 경로에 맞게 낮추거나 라우터에서 TCP MSS를 줄여 주는 <strong>MSS clamping</strong>으로 한다.</p>
+
+<h3 id="mtu-values">MTU가 달라지는 곳</h3>
+
+<table>
+  <thead>
+    <tr><th>환경</th><th>MTU(대략)</th><th>이유</th></tr>
+  </thead>
+  <tbody>
+    <tr><td>일반 이더넷 / 인터넷 구간</td><td>1500</td><td>표준 값</td></tr>
+    <tr><td>점보 프레임</td><td>약 9000</td><td>큰 패킷으로 효율을 높인 설정. 같은 망 안에서만 쓸 수 있다. 예: AWS VPC 내부는 9001까지 지원하고 인터넷 구간은 1500</td></tr>
+    <tr><td>PPPoE (일부 가정용 회선)</td><td>1492</td><td>PPPoE 헤더 8바이트</td></tr>
+    <tr><td>VXLAN 같은 오버레이 네트워크</td><td>약 1450</td><td>캡슐화 헤더 약 50바이트가 붙는다</td></tr>
+    <tr><td>WireGuard VPN</td><td>1420 (기본값)</td><td>VPN 헤더 + 바깥 UDP/IP 헤더</td></tr>
+    <tr><td>IPv6 최소 한계</td><td>1280</td><td>IPv6는 모든 링크가 최소 1280 이상이어야 한다</td></tr>
+  </tbody>
+</table>
+
+<p>IPv6에서는 IP 헤더가 40바이트라 이더넷 기준 TCP MSS가 1500 − 40 − 20 = 1440이다.</p>
+
+<h3 id="mtu-check">내 환경의 MTU 확인하기 (Linux)</h3>
+
+<pre><code>ip link show eth0                 # 인터페이스의 mtu 값
+ping -M do -s 1472 &lt;호스트&gt;        # 1472 + 헤더 28 = 1500. 단편화 금지(DF)로 경로 MTU 시험
+tracepath &lt;호스트&gt;                 # 경로를 따라가며 pmtu를 알려 준다</code></pre>
+
+<p><code>ping -M do</code>에서 <code>-s</code> 값을 줄여 가며 처음으로 응답이 오는 크기를 찾으면, 그 값에 28(IP 헤더 20 + ICMP 헤더 8)을 더한 것이 경로 MTU다.</p>
+
+<h2 id="summary">정리</h2>
+
+<ul>
+  <li><strong>IP</strong> = 패킷을 <strong>주소(addressing) + 경로(routing)</strong>로 목적지까지 보내는 네트워크 계층 프로토콜</li>
+  <li><strong>best-effort</strong> — 도착·순서·중복은 보장 안 함 → 그 신뢰성은 <a href="TCP/TCP.html">TCP</a>가 보완 (TCP/IP)</li>
+  <li><strong>IPv4</strong>(32비트, 약 43억) 고갈 → NAT·CIDR로 연명, 근본 해결은 <strong>IPv6</strong>(128비트)</li>
+  <li><strong>공인 IP</strong>(인터넷 유일) vs <strong>사설 IP</strong>(RFC 1918, 내부망) — 외부로 나갈 땐 <strong>NAT</strong> 변환</li>
+  <li><strong>CIDR</strong>(<code>/24</code> 등)로 네트워크 범위 표기 — VPC·보안그룹 설계의 기본</li>
+  <li><strong>TTL</strong>(홉마다 감소, 0이면 폐기), <strong>Protocol</strong>(TCP=6) 등 헤더 필드가 패킷 전달을 제어</li>
+  <li><strong>MTU</strong>(이더넷 1500)보다 큰 패킷은 쪼개지거나(단편화) 버려지고, <strong>PMTUD</strong>가 경로 한계를 알아낸다. TCP의 <strong>MSS</strong>는 MTU에서 헤더를 뺀 값이다</li>
+</ul>
+
+<h2 id="related" class="related-h">관련 문서</h2>
+<ul class="related">
+  <li><a href="TCP/TCP.html">TCP</a> — IP의 best-effort 위에 신뢰성을 얹는 전송 계층, MSS가 MTU에서 나오는 과정</li>
+  <li><a href="../port-vs-socket.html">port-vs-socket</a> — 호스트를 찾은 뒤, 그 호스트 안의 소켓을 찾는 포트</li>
+  <li><a href="../인터넷.md">인터넷</a> — IP가 잇는 "망들의 망". 망·LAN·WAN·인터넷의 큰 그림</li>
+  <li><a href="../네트워크-모델/TCP-IP-Model.md">TCP-IP-Model</a> — IP가 속한 4계층 모델</li>
+  <li><a href="../vpc-개념.md">VPC 개념</a> — 사설 IP·서브넷·CIDR로 구성하는 클라우드 네트워크</li>
+  <li><a href="../DNS.md">DNS</a> — 사람이 읽는 도메인을 IP 주소로 변환</li>
+  <li><a href="../방화벽.md">방화벽</a> — IP 기반 화이트리스트·NAT 세션</li>
+  <li><a href="../../../Linux/네트워크/tcpdump.md">tcpdump</a> — IP 헤더(출발·목적·TTL)를 패킷으로 관찰</li>
+</ul>
+
+<h2 id="refs">출처</h2>
+<ul class="refs">
+  <li><a href="https://www.rfc-editor.org/rfc/rfc791">RFC 791 — Internet Protocol (IPv4, 1981)</a></li>
+  <li><a href="https://www.rfc-editor.org/rfc/rfc8200">RFC 8200 — Internet Protocol, Version 6 (IPv6, 2017)</a></li>
+  <li><a href="https://www.rfc-editor.org/rfc/rfc1918">RFC 1918 — Address Allocation for Private Internets</a></li>
+  <li><a href="https://www.rfc-editor.org/rfc/rfc1191">RFC 1191 — Path MTU Discovery (IPv4, 1990)</a></li>
+</ul>
+
+</main>
+</body>
+</html>

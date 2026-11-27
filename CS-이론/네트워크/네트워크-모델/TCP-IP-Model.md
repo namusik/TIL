@@ -136,7 +136,7 @@ flowchart TB
 - 16bit 정수 (0~65535). 한 호스트의 어느 애플리케이션과 통신할지 식별
 - OS가 응용 프로그램에 포트 번호를 할당·관리
 - Well-known: HTTP `80`, HTTPS `443`, SSH `22`, DNS `53`, FTP `21`
-- 자세히 [port-vs-socket.md](../port-vs-socket.md)
+- 자세히 [port-vs-socket.html](../port-vs-socket.html)
 
 ---
 
@@ -230,7 +230,7 @@ sequenceDiagram
 - [OSI.md](OSI.md) — OSI 7계층 모델
 - [../Network-Basic.md](../Network-Basic.md)
 - [../Network-Protocol.md](../Network-Protocol.md) — 이더넷 프레임·MAC 등
-- [../port-vs-socket.md](../port-vs-socket.md)
+- [../port-vs-socket.html](../port-vs-socket.html)
 - [../통신-프로토콜/](../통신-프로토콜/)
 - [../보안/TLS/TLS.md](../보안/TLS/TLS.md)
 

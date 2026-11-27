@@ -102,4 +102,4 @@ ApplicationSet은 **CRD(Custom Resource Definition)** 라 `kubectl`로 다루고
 - [Argo 개념](Argo-개념.md) — Argo CD·Rollouts·Workflows 전반
 - [Helm 개념](../Helm/Helm-개념.md) · [Kustomize](../kubernetes/kustomize.md) — 매니페스트 템플릿화(ApplicationSet과 함께 사용)
 - [쿠버네티스 오브젝트](../kubernetes/쿠버네티스-오브젝트.md) — CRD 등 K8s 리소스 체계
-- [아키텍처 스펙트럼](../../MSA/아키텍처-스펙트럼.md) — 배포 N개(모듈별 배포)를 관리하는 맥락
+- [아키텍처 스펙트럼](../../CS-이론/소프트웨어-아키텍처/MSA/아키텍처-스펙트럼.md) — 배포 N개(모듈별 배포)를 관리하는 맥락

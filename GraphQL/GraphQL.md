@@ -366,5 +366,5 @@ MSA에서 BFF(Backend For Frontend) 패턴 대체용으로 자주 쓰임.
 
 - [../REST/REST.md](../REST/REST.md)
 - [../CS-이론/네트워크/통신-프로토콜/HTTP/](../CS-이론/네트워크/통신-프로토콜/HTTP/)
-- [../MSA/](../MSA/)
+- [../CS-이론/소프트웨어-아키텍처/MSA/](../CS-이론/소프트웨어-아키텍처/MSA/)
 - [../Spring/](../Spring/)

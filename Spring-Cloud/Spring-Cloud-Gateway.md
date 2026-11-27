@@ -320,5 +320,5 @@ Gateway의 **동적 라우팅 기능은 SpEL을 광범위하게 평가**하는 �
 
 - [스프링클라우드-개념.md](스프링클라우드-개념.md)
 - [../Spring/SpEL-(Spring-Expression-Language).md](../Spring/SpEL-%28Spring-Expression-Language%29.md)
-- [../MSA/MSA란.md](../MSA/MSA%EB%9E%80.md)
+- [../CS-이론/소프트웨어-아키텍처/MSA/MSA란.md](../CS-이론/소프트웨어-아키텍처/MSA/MSA%EB%9E%80.md)
 - [../CS-이론/네트워크/통신-프로토콜/HTTP/HTTP.md](../CS-%EC%9D%B4%EB%A1%A0/%EB%84%A4%ED%8A%B8%EC%9B%8C%ED%81%AC/%ED%86%B5%EC%8B%A0-%ED%94%84%EB%A1%9C%ED%86%A0%EC%BD%9C/HTTP/HTTP.md)

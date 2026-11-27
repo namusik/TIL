@@ -220,4 +220,4 @@ A. UDP 위에 신뢰성·암호화를 다시 구현한 프로토콜. 전송 계�
 - [../통신-프로토콜/](../통신-프로토콜/)
 - [../보안/TLS/TLS.md](../보안/TLS/TLS.md)
 - [../Session.md](../Session.md)
-- [../port-vs-socket.md](../port-vs-socket.md)
+- [../port-vs-socket.html](../port-vs-socket.html)

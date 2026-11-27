@@ -100,7 +100,7 @@ class OrderQueryHandler {
 
 - 읽기와 쓰기의 **부하/요구사항 차이가 큰** 도메인 (예: 주문 생성은 적고 조회는 폭발적인 커머스)
 - 쓰기 도메인 로직이 **복잡**하고, 조회는 **다양한 형태**로 빠르게 필요할 때
-- [MSA](../../MSA/MSA란.md) 환경에서 서비스별 독립 확장이 필요할 때
+- [MSA](MSA/MSA란.md) 환경에서 서비스별 독립 확장이 필요할 때
 - 이벤트 기반 시스템([Event Sourcing](Event-Sourcing.md), [메시지 브로커](../../Messaging-System/메시지-브로커.md))과 결합할 때
 
 반대로 **CRUD로 충분한 단순 도메인이라면 도입하지 않는 것이 정답**이다. CQRS는 "기본 선택지"가 아니라 "특정 문제를 풀기 위한 도구"다.
@@ -109,7 +109,7 @@ class OrderQueryHandler {
 
 - [Event-Sourcing.md](Event-Sourcing.md) — CQRS와 자주 결합되는 선택적 짝 패턴
 - [REST-Architecture.md](REST-Architecture.md) — 또 다른 아키텍처 스타일
-- [../../MSA/MSA란.md](../../MSA/MSA란.md) — 서비스별 독립 확장 맥락
+- [MSA/MSA란.md](MSA/MSA란.md) — 서비스별 독립 확장 맥락
 - [../../Messaging-System/메시지-브로커.md](../../Messaging-System/메시지-브로커.md) — 읽기/쓰기 모델 동기화 전파 수단
 
 ---

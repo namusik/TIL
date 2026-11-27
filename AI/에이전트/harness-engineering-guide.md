@@ -339,7 +339,7 @@ type: project
    - 브랜치 생성: 대상 리포 + 브랜치명 승인
    - Design: 설계 문서
    - Validation: Auditor + Verifier 검증
-   - 실행 (인프라 / 코드 분리)
+   - 실행 (인프라 / 코드 분리) — 인프라도 코드처럼 "준비 Phase(명령 원문·명령 리뷰·최종 리뷰·배포계획서, 변경 0) → 배포 Phase(dev → prod 실행)"로 나눈다. 최종 리뷰를 실행 뒤에 두면 막을 수 없고 되돌릴 수만 있다
    - 종결
 3. 팀에이전트 구조 (Investigator/Auditor/Verifier 역할)
 4. 디렉토리 구조 (워크플랜 문서 저장 위치)

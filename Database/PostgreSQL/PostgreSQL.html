@@ -1,0 +1,458 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PostgreSQL — 객체-관계형 오픈소스 데이터베이스</title>
+<style>
+  :root {
+    --bg: #fafaf7;
+    --card: #ffffff;
+    --text: #1f2328;
+    --muted: #59636e;
+    --line: #d8dee4;
+    --accent: #0969da;
+    --accent-soft: #ddf4ff;
+    --warn: #cf222e;
+    --warn-soft: #ffebe9;
+    --ok: #1a7f37;
+    --ok-soft: #dafbe1;
+    --purple: #8250df;
+    --code-bg: #f6f8fa;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif;
+    line-height: 1.75;
+    font-size: 16px;
+  }
+  main { max-width: 860px; margin: 0 auto; padding: 48px 24px 96px; }
+  h1 { font-size: 2rem; margin: 0 0 8px; line-height: 1.3; }
+  h2 { font-size: 1.4rem; margin: 56px 0 16px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 1.12rem; margin: 32px 0 12px; }
+  p { margin: 12px 0; }
+  ul { padding-left: 22px; }
+  li { margin: 6px 0; }
+  .meta { color: var(--muted); font-size: 0.92rem; margin-bottom: 32px; }
+  .lead {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-left: 4px solid var(--accent);
+    border-radius: 10px;
+    padding: 18px 22px;
+    margin: 20px 0;
+  }
+  .analogy {
+    background: var(--accent-soft);
+    border-radius: 10px;
+    padding: 14px 18px;
+    margin: 16px 0;
+    color: #0a3069;
+  }
+  .analogy::before {
+    content: "비유";
+    display: inline-block;
+    font-weight: 700;
+    background: var(--accent);
+    color: #fff;
+    border-radius: 4px;
+    padding: 0 8px;
+    margin-right: 10px;
+    font-size: 0.85rem;
+  }
+  .note { color: var(--muted); font-size: 0.94rem; margin: 10px 0; }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 16px 0;
+    background: var(--card);
+    border-radius: 10px;
+    overflow: hidden;
+    font-size: 0.95rem;
+    border: 1px solid var(--line);
+  }
+  th, td { padding: 10px 14px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+  th { background: #f0f3f6; font-weight: 650; }
+  tr:last-child td { border-bottom: none; }
+  code {
+    font-family: "SF Mono", Menlo, Consolas, monospace;
+    font-size: 0.9em;
+    background: var(--code-bg);
+    padding: 2px 6px;
+    border-radius: 4px;
+  }
+  pre {
+    background: #151b23;
+    color: #e6edf3;
+    padding: 18px 20px;
+    border-radius: 10px;
+    overflow-x: auto;
+    font-size: 0.88rem;
+    line-height: 1.6;
+    margin: 16px 0;
+  }
+  pre code { background: none; padding: 0; color: inherit; }
+
+  /* 프로세스 모델 SVG */
+  .arch-wrap {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 20px 16px;
+    margin: 20px 0;
+    overflow-x: auto;
+  }
+  svg.arch { display: block; min-width: 580px; width: 100%; height: auto; }
+  svg.arch .box { fill: #f6f8fa; stroke: var(--line); stroke-width: 1.5; }
+  svg.arch .box-db { fill: #f6f8fa; stroke: var(--accent); stroke-width: 1.6; }
+  svg.arch .box-core { fill: #f6f8fa; stroke: #1a7f37; stroke-width: 1.6; }
+  svg.arch .box-bg { fill: #f6f8fa; stroke: #8250df; stroke-width: 1.6; }
+  svg.arch .title { font-size: 13px; font-weight: 700; text-anchor: middle; fill: var(--text); }
+  svg.arch .sub { font-size: 11px; text-anchor: middle; fill: var(--muted); }
+  svg.arch .lbl { font-size: 11px; text-anchor: middle; fill: var(--muted); }
+  svg.arch .arrow { stroke: #8c959f; stroke-width: 1.8; fill: none; marker-end: url(#ah); }
+  svg.arch .arrow2 { stroke: #8c959f; stroke-width: 1.8; fill: none; marker-end: url(#ah); marker-start: url(#ahs); }
+
+  .related a { color: var(--accent); text-decoration: none; }
+  .related a:hover { text-decoration: underline; }
+  .related li { margin: 6px 0; }
+</style>
+</head>
+<body>
+<main>
+
+<h1>PostgreSQL</h1>
+<div class="meta">최종 업데이트: 2026-11-27 | PostgreSQL 17 기준</div>
+
+<h2>개념</h2>
+
+<div class="lead">
+<strong>PostgreSQL</strong>은 <strong>객체-관계형 데이터베이스(ORDBMS)</strong>로, 표준 SQL 준수도가 매우 높고 확장성·동시성·신뢰성이 뛰어난 오픈소스 RDBMS다.
+단순한 테이블·행·열 모델을 넘어 <strong>사용자 정의 타입, 함수, 연산자, 인덱스 메서드</strong>까지 직접 추가할 수 있고, GIS·시계열·벡터 검색·전문 검색엔진까지 확장(Extension)으로 변신 가능하다.
+</div>
+
+<div class="analogy">
+MySQL이 잘 만든 완제품 가전이라면, PostgreSQL은 기본 성능도 좋으면서 부품(Extension)을 직접 끼워 목적에 맞게 조립할 수 있는 모듈식 장비다.
+</div>
+
+<ul>
+  <li><strong>ACID 트랜잭션</strong> 완벽 지원, 표준 SQL 준수율이 가장 높은 RDBMS 중 하나</li>
+  <li><strong>MVCC(다중 버전 동시성 제어)</strong> 기반으로 읽기·쓰기가 서로 잠금 없이 진행</li>
+  <li><strong>JSONB, 배열, 범위, 지리(PostGIS), 벡터(pgvector)</strong> 등 풍부한 내장/확장 타입</li>
+  <li><strong>PostgreSQL 라이선스</strong> (BSD/MIT 계열) — 상용 사용, 수정, 재배포 모두 자유</li>
+</ul>
+
+<h2>배경/역사</h2>
+
+<p>PostgreSQL의 뿌리는 1973년 UC Berkeley의 <strong>Ingres 프로젝트</strong>로 거슬러 올라간다. Ingres를 이끌던 <strong>Michael Stonebraker</strong> 교수가 1986년 후속 연구로 시작한 <strong>POSTGRES</strong>가 직계 조상이다. "post-Ingres"를 뜻한다.</p>
+
+<p>1994년 학생 Andrew Yu와 Jolly Chen이 SQL 파서를 추가해 <strong>Postgres95</strong>를 공개했고, 1996년 오픈소스 커뮤니티가 인계받아 <strong>PostgreSQL 6.0</strong>으로 개명했다. 이후 커뮤니티 주도로 꾸준히 발전해 현재는 Oracle·MySQL과 함께 세계에서 가장 많이 쓰이는 RDBMS 중 하나가 됐다.</p>
+
+<table>
+  <thead><tr><th>연도</th><th>주요 사건</th></tr></thead>
+  <tbody>
+    <tr><td><strong>1986</strong></td><td>UC Berkeley에서 POSTGRES 프로젝트 시작 (Michael Stonebraker)</td></tr>
+    <tr><td><strong>1994</strong></td><td>Postgres95 공개 — SQL 파서 추가</td></tr>
+    <tr><td><strong>1996</strong></td><td>PostgreSQL 6.0 — 오픈소스 커뮤니티 주도로 개명</td></tr>
+    <tr><td><strong>2005</strong></td><td>8.0 — Windows 네이티브 지원, PITR(시점 복구)</td></tr>
+    <tr><td><strong>2010</strong></td><td>9.0 — 스트리밍 복제, Hot Standby</td></tr>
+    <tr><td><strong>2014</strong></td><td>9.4 — <strong>JSONB</strong> 타입 도입 (NoSQL 흐름에 대응)</td></tr>
+    <tr><td><strong>2017</strong></td><td>10 — 논리적 복제(Logical Replication), 선언적 파티셔닝</td></tr>
+    <tr><td><strong>2022</strong></td><td>15 — <code>MERGE</code> 문, 논리 복제 개선</td></tr>
+    <tr><td><strong>2024</strong></td><td>17 — 점진적 백업, 논리 복제 페일오버 향상, I/O 비동기화</td></tr>
+  </tbody>
+</table>
+
+<p class="note">공식 발음은 "post-gres-Q-L" (포스트그레스큐엘). 흔히 "Postgres"로 줄여 부른다.</p>
+
+<h2>아키텍처 — 프로세스 모델</h2>
+
+<p>PostgreSQL은 <strong>멀티 프로세스 모델</strong>을 쓴다. 클라이언트마다 별도의 백엔드 프로세스를 fork하는 것이 특징이다.</p>
+
+<div class="arch-wrap">
+  <svg class="arch" viewBox="0 0 760 310" role="img" aria-label="PostgreSQL 프로세스 아키텍처">
+    <defs>
+      <marker id="ah" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+        <polygon points="0 0, 8 3, 0 6" fill="#8c959f"/>
+      </marker>
+      <marker id="ahs" markerWidth="8" markerHeight="6" refX="1" refY="3" orient="auto">
+        <polygon points="8 0, 0 3, 8 6" fill="#8c959f"/>
+      </marker>
+    </defs>
+
+    <!-- 클라이언트 -->
+    <rect class="box" x="20" y="40" width="100" height="44" rx="8"/>
+    <text class="title" x="70" y="58">Client A</text>
+    <text class="sub" x="70" y="74">애플리케이션</text>
+    <rect class="box" x="20" y="104" width="100" height="44" rx="8"/>
+    <text class="title" x="70" y="122">Client B</text>
+    <text class="sub" x="70" y="138">애플리케이션</text>
+
+    <!-- Postmaster -->
+    <rect class="box-core" x="168" y="60" width="130" height="68" rx="8"/>
+    <text class="title" x="233" y="85">Postmaster</text>
+    <text class="sub" x="233" y="102">연결 수락</text>
+    <text class="sub" x="233" y="117">백엔드 fork</text>
+
+    <!-- Backend -->
+    <rect class="box" x="354" y="40" width="130" height="44" rx="8"/>
+    <text class="title" x="419" y="58">Backend A</text>
+    <text class="sub" x="419" y="74">SQL 파싱·실행</text>
+    <rect class="box" x="354" y="104" width="130" height="44" rx="8"/>
+    <text class="title" x="419" y="122">Backend B</text>
+    <text class="sub" x="419" y="138">SQL 파싱·실행</text>
+
+    <!-- Shared Buffer -->
+    <rect class="box-db" x="540" y="52" width="140" height="68" rx="8"/>
+    <text class="title" x="610" y="78">Shared Buffer</text>
+    <text class="sub" x="610" y="96">공유 메모리</text>
+    <text class="sub" x="610" y="111">shared_buffers</text>
+
+    <!-- BG 프로세스들 -->
+    <rect class="box-bg" x="354" y="190" width="120" height="44" rx="8"/>
+    <text class="title" x="414" y="208">WAL Writer</text>
+    <text class="sub" x="414" y="224">변경→WAL 기록</text>
+
+    <rect class="box-bg" x="490" y="190" width="120" height="44" rx="8"/>
+    <text class="title" x="550" y="208">BG Writer</text>
+    <text class="sub" x="550" y="224">더티페이지 플러시</text>
+
+    <rect class="box-bg" x="354" y="250" width="120" height="44" rx="8"/>
+    <text class="title" x="414" y="268">Autovacuum</text>
+    <text class="sub" x="414" y="284">dead tuple 정리</text>
+
+    <rect class="box-bg" x="490" y="250" width="120" height="44" rx="8"/>
+    <text class="title" x="550" y="268">Checkpointer</text>
+    <text class="sub" x="550" y="284">체크포인트 동기화</text>
+
+    <!-- Disk -->
+    <rect class="box-db" x="630" y="210" width="110" height="68" rx="8"/>
+    <text class="title" x="685" y="236">Disk</text>
+    <text class="sub" x="685" y="254">데이터 파일</text>
+    <text class="sub" x="685" y="269">+ WAL</text>
+
+    <!-- 화살표 -->
+    <path class="arrow" d="M 120 62 L 163 80"/>
+    <path class="arrow" d="M 120 126 L 163 100"/>
+    <path class="arrow" d="M 298 72 L 349 62"/>
+    <path class="arrow" d="M 298 88 L 349 118"/>
+    <path class="arrow2" d="M 484 62 L 535 80"/>
+    <path class="arrow2" d="M 484 126 L 535 100"/>
+    <path class="arrow" d="M 474 212 L 535 212"/>
+    <path class="arrow" d="M 474 272 L 535 272"/>
+    <path class="arrow" d="M 610 212 L 625 240"/>
+    <path class="arrow" d="M 550 234 L 625 248"/>
+
+    <!-- TCP 라벨 -->
+    <text class="lbl" x="143" y="55">TCP</text>
+    <text class="lbl" x="143" y="135">TCP</text>
+    <text class="lbl" x="323" y="55">fork</text>
+    <text class="lbl" x="323" y="130">fork</text>
+  </svg>
+</div>
+
+<table>
+  <thead><tr><th>구성 요소</th><th>역할</th></tr></thead>
+  <tbody>
+    <tr><td><strong>Postmaster</strong></td><td>부모 프로세스. 연결 수락, 백엔드 fork, 백그라운드 워커 관리</td></tr>
+    <tr><td><strong>Backend Process</strong></td><td>클라이언트 1명당 1개. SQL 파싱·실행·결과 반환 담당</td></tr>
+    <tr><td><strong>Shared Buffer</strong></td><td>디스크 페이지를 캐싱하는 공유 메모리 영역 (<code>shared_buffers</code>)</td></tr>
+    <tr><td><strong>WAL Writer</strong></td><td>변경 사항을 WAL(Write-Ahead Log)에 기록 — 크래시 복구의 핵심</td></tr>
+    <tr><td><strong>Background Writer</strong></td><td>더티 페이지를 디스크로 주기적으로 플러시</td></tr>
+    <tr><td><strong>Checkpointer</strong></td><td>체크포인트 시점에 더티 버퍼 전체를 디스크에 동기화</td></tr>
+    <tr><td><strong>Autovacuum</strong></td><td>죽은 튜플(dead tuple) 정리, 테이블 통계 갱신</td></tr>
+    <tr><td><strong>WAL Sender / Receiver</strong></td><td>복제(Replication)에서 WAL 전송/수신</td></tr>
+  </tbody>
+</table>
+
+<p class="note">MySQL/MariaDB는 멀티 스레드 모델이지만 PostgreSQL은 멀티 프로세스 모델이다. 한 연결당 메모리 비용이 더 크기 때문에 운영 환경에서는 <strong>PgBouncer 같은 커넥션 풀러</strong>를 사실상 필수로 앞단에 둔다.</p>
+
+<h2>MVCC — 동시성의 핵심</h2>
+
+<p><strong>MVCC(Multi-Version Concurrency Control)</strong>는 행을 수정할 때 원본을 덮어쓰지 않고 <strong>새 버전의 튜플</strong>을 추가한 뒤, 트랜잭션마다 자기 시점에 보이는 버전을 골라 읽는 방식이다. 읽기와 쓰기가 서로 잠금을 걸지 않아 읽기 전용 쿼리가 OLTP를 방해하지 않는다.</p>
+
+<div class="analogy">
+도서관에서 책을 수정할 때 원본을 지우지 않고 "개정판"을 새로 꽂아두는 것과 같다. 각 독자는 자기가 대출한 시점의 판본을 읽고, 오래된 판본은 사서(VACUUM)가 주기적으로 정리한다.
+</div>
+
+<table>
+  <thead><tr><th>동작</th><th>PostgreSQL의 처리 방식</th></tr></thead>
+  <tbody>
+    <tr><td><code>UPDATE</code></td><td>기존 행에 삭제 표시(<code>xmax</code>) + 새 튜플 추가</td></tr>
+    <tr><td><code>DELETE</code></td><td>삭제 표시(<code>xmax</code>)만 남기고 실제 삭제는 나중에</td></tr>
+    <tr><td><code>SELECT</code></td><td>트랜잭션 시작 시점에 유효한 버전(<code>xmin</code>~<code>xmax</code>)을 골라 읽음</td></tr>
+    <tr><td>정리</td><td><strong>VACUUM</strong>이 더 이상 보이지 않는 dead tuple을 회수</td></tr>
+  </tbody>
+</table>
+
+<p class="note">주의: 죽은 튜플이 쌓이면 테이블이 비대해지는 <strong>Bloat</strong> 현상이 발생한다. Autovacuum 튜닝이 운영 핵심 과제다.</p>
+
+<h2>인덱스 종류</h2>
+
+<p>PostgreSQL은 B-Tree 외에도 데이터 형태에 맞는 전용 인덱스를 지원한다. 잘못된 인덱스 타입 선택은 성능 저하나 인덱스 미사용으로 이어진다.</p>
+
+<table>
+  <thead><tr><th>종류</th><th>적합한 용도</th></tr></thead>
+  <tbody>
+    <tr><td><strong>B-Tree</strong> (기본)</td><td>등호/범위 검색. 일반 케이스 99%</td></tr>
+    <tr><td><strong>Hash</strong></td><td>등호 비교 전용. 9.x 이후 WAL 지원</td></tr>
+    <tr><td><strong>GIN</strong> (Generalized Inverted Index)</td><td>다중 값(배열, JSONB, 전문 검색) — 한 행에 여러 키</td></tr>
+    <tr><td><strong>GiST</strong> (Generalized Search Tree)</td><td>기하/범위/전문검색 등 트리 기반 일반화</td></tr>
+    <tr><td><strong>SP-GiST</strong></td><td>비균형 트리(quad-tree, k-d tree). 공간 데이터</td></tr>
+    <tr><td><strong>BRIN</strong> (Block Range INdex)</td><td>거대한 정렬 데이터(시계열 로그). 인덱스 크기 매우 작음</td></tr>
+    <tr><td><strong>벡터 인덱스</strong> (pgvector 확장)</td><td>IVFFlat / HNSW — 임베딩 유사도 검색</td></tr>
+  </tbody>
+</table>
+
+<pre><code>-- JSONB의 임의 키 검색에는 GIN
+CREATE INDEX idx_data ON events USING GIN (data jsonb_path_ops);
+
+-- 특정 키만 자주 쓰면 표현식 인덱스가 더 효율적
+CREATE INDEX idx_role ON users ((data->>'role'));
+
+-- 시계열처럼 거대한 append-only 테이블엔 BRIN
+CREATE INDEX idx_logged_at ON logs USING BRIN (logged_at);
+
+-- 전문 검색은 GIN + tsvector
+CREATE INDEX idx_search ON docs USING GIN (to_tsvector('english', body));</code></pre>
+
+<h2>풍부한 데이터 타입</h2>
+
+<table>
+  <thead><tr><th>타입</th><th>설명 / 주요 용도</th></tr></thead>
+  <tbody>
+    <tr><td><strong>JSONB</strong></td><td>바이너리 JSON. 인덱싱·연산자 풍부. <code>data-&gt;&gt;'key'</code>, <code>@&gt;</code>, <code>?</code> 연산자 지원</td></tr>
+    <tr><td><strong>ARRAY</strong></td><td><code>INTEGER[]</code>, <code>TEXT[]</code> — 1차원/다차원 배열. <code>ANY()</code>, <code>&amp;&amp;</code> 연산자</td></tr>
+    <tr><td><strong>RANGE</strong></td><td><code>int4range</code>, <code>tstzrange</code> — 예약 시스템, 겹침 검사에 유용</td></tr>
+    <tr><td><strong>UUID</strong></td><td>분산 환경 식별자. <code>gen_random_uuid()</code> (pg 13+)</td></tr>
+    <tr><td><strong>text</strong></td><td>길이 제약 없는 문자열. <code>varchar(n)</code>보다 대부분 권장</td></tr>
+    <tr><td><strong>timestamptz</strong></td><td>타임존 정보 포함. <code>timestamp</code>(without tz)보다 권장</td></tr>
+    <tr><td><strong>GEOMETRY/GEOGRAPHY</strong></td><td>PostGIS 확장 — 지리 정보 저장·연산</td></tr>
+    <tr><td><strong>VECTOR</strong></td><td>pgvector 확장 — 임베딩 저장·유사도 검색 (RAG, 추천)</td></tr>
+    <tr><td><strong>사용자 정의 타입</strong></td><td><code>CREATE TYPE</code>으로 enum, composite, domain 직접 정의</td></tr>
+  </tbody>
+</table>
+
+<pre><code>-- JSONB 연산자
+SELECT data->>'name' FROM users WHERE data @> '{"role":"admin"}';
+
+-- 배열에서 특정 값 포함 여부
+SELECT * FROM posts WHERE 'postgres' = ANY(tags);
+
+-- 범위 겹침 검사 (&amp;&amp; 연산자)
+SELECT * FROM bookings WHERE during &amp;&amp; tstzrange('2026-05-01','2026-05-08');</code></pre>
+
+<h2>확장(Extension) 생태계</h2>
+
+<p>PostgreSQL의 가장 강력한 무기. <code>CREATE EXTENSION</code> 한 줄로 기능을 추가한다. 커스텀 인덱스 메서드, 타입, 함수까지 플러그인처럼 끼워 넣을 수 있어 단일 DB로 다양한 워크로드를 소화한다.</p>
+
+<table>
+  <thead><tr><th>확장</th><th>용도</th></tr></thead>
+  <tbody>
+    <tr><td><strong>PostGIS</strong></td><td>지리 정보 시스템(GIS) — 사실상 표준</td></tr>
+    <tr><td><strong>pgvector</strong></td><td>벡터 임베딩 저장/검색 (LLM RAG)</td></tr>
+    <tr><td><strong>TimescaleDB</strong></td><td>시계열 DB로 변신</td></tr>
+    <tr><td><strong>pg_stat_statements</strong></td><td>쿼리별 통계 수집 — 느린 쿼리 추적 필수</td></tr>
+    <tr><td><strong>pg_partman</strong></td><td>파티셔닝 관리 자동화</td></tr>
+    <tr><td><strong>pgcrypto</strong></td><td>암호화 함수 (<code>pgp_sym_encrypt</code> 등)</td></tr>
+    <tr><td><strong>Citus</strong></td><td>분산 PostgreSQL (수평 샤딩)</td></tr>
+    <tr><td><strong>hypopg</strong></td><td>가상 인덱스 — 실제 생성 없이 플랜 시뮬레이션</td></tr>
+  </tbody>
+</table>
+
+<pre><code>CREATE EXTENSION IF NOT EXISTS vector;
+CREATE EXTENSION IF NOT EXISTS pg_stat_statements;
+CREATE EXTENSION IF NOT EXISTS postgis;</code></pre>
+
+<h2>트랜잭션 격리 수준</h2>
+
+<p>SQL 표준의 4단계를 지원하되, PostgreSQL만의 특수한 동작이 있다.</p>
+
+<table>
+  <thead><tr><th>수준</th><th>동작</th></tr></thead>
+  <tbody>
+    <tr><td>Read Uncommitted</td><td>PostgreSQL은 <strong>Read Committed로 자동 승격</strong> — Dirty Read 발생 불가</td></tr>
+    <tr><td><strong>Read Committed</strong> (기본)</td><td>매 쿼리마다 새 스냅샷. Non-Repeatable Read 가능</td></tr>
+    <tr><td>Repeatable Read</td><td>트랜잭션 시작 시점 스냅샷. <strong>Phantom Read까지 차단</strong> (SQL 표준보다 강함)</td></tr>
+    <tr><td>Serializable</td><td>SSI(Serializable Snapshot Isolation)로 직렬 가능성 보장. 충돌 시 자동 abort + 재시도 필요</td></tr>
+  </tbody>
+</table>
+
+<p class="note">다른 DB와의 차이: PostgreSQL의 <strong>Repeatable Read는 사실상 Snapshot Isolation</strong>으로 Phantom Read까지 막는다. 많은 교재에서 Repeatable Read 수준에서 Phantom Read가 발생한다고 설명하는데, PostgreSQL에서는 해당되지 않는다.</p>
+
+<h2>복제와 고가용성</h2>
+
+<table>
+  <thead><tr><th>방식</th><th>특징</th></tr></thead>
+  <tbody>
+    <tr><td><strong>Streaming Replication</strong></td><td>WAL을 실시간으로 스탠바이에 전송 (물리 복제). 가장 보편적</td></tr>
+    <tr><td><strong>Logical Replication</strong></td><td>테이블/행 단위 복제 — 다른 버전·다른 스키마 간 가능</td></tr>
+    <tr><td><strong>Synchronous Commit</strong></td><td><code>synchronous_commit=remote_apply</code> — 데이터 무손실 보장. 쓰기 지연 증가</td></tr>
+    <tr><td><strong>Hot Standby</strong></td><td>복제 중인 스탠바이에서 읽기 쿼리 가능</td></tr>
+    <tr><td><strong>자동 페일오버</strong></td><td>Patroni, repmgr, pg_auto_failover 등 외부 도구 사용</td></tr>
+  </tbody>
+</table>
+
+<p class="note">PostgreSQL 17부터 논리 복제 페일오버 시 슬롯 동기화가 향상되어 HA 구성이 한층 쉬워졌다.</p>
+
+<h2>MySQL vs PostgreSQL</h2>
+
+<table>
+  <thead><tr><th>항목</th><th>PostgreSQL</th><th>MySQL</th></tr></thead>
+  <tbody>
+    <tr><td>분류</td><td>객체-관계형 DB (ORDBMS)</td><td>관계형 DB (RDBMS)</td></tr>
+    <tr><td>동시성 모델</td><td>MVCC (Snapshot Isolation)</td><td>InnoDB MVCC + 갭 락</td></tr>
+    <tr><td>프로세스 모델</td><td>멀티 프로세스 (커넥션 풀러 필수)</td><td>멀티 스레드</td></tr>
+    <tr><td>표준 SQL 준수</td><td>매우 높음</td><td>보통 (일부 비표준 확장)</td></tr>
+    <tr><td>JSON 지원</td><td><strong>JSONB</strong> + 풍부한 연산자/인덱스</td><td>JSON (8.0+) — 연산자 제한적</td></tr>
+    <tr><td>복잡 쿼리 / 분석</td><td>강함 (CTE, 윈도우, GIS, 분석 함수)</td><td>약함 (분석엔 별도 DW 필요)</td></tr>
+    <tr><td>단순 OLTP 처리량</td><td>좋음</td><td><strong>매우 좋음</strong> (전통적으로 빠름)</td></tr>
+    <tr><td>라이선스</td><td>PostgreSQL License (BSD/MIT 계열)</td><td>GPL + 상용 듀얼 (Oracle 소유)</td></tr>
+  </tbody>
+</table>
+
+<h2>커넥션 풀러: PgBouncer</h2>
+
+<p>PostgreSQL은 프로세스 모델이라 연결 1개당 OS 프로세스 1개가 생긴다. 연결이 많아질수록 메모리 사용과 컨텍스트 스위칭 비용이 선형으로 늘기 때문에, 운영 환경에서는 <strong>PgBouncer</strong>를 앞단에 두고 커넥션 수를 제어하는 것이 사실상 필수다.</p>
+
+<table>
+  <thead><tr><th>모드</th><th>동작</th><th>권장 상황</th></tr></thead>
+  <tbody>
+    <tr><td><strong>Session mode</strong></td><td>클라이언트 연결 ~ 세션 종료까지 DB 연결 고정</td><td>연결 수가 적고 긴 세션</td></tr>
+    <tr><td><strong>Transaction mode</strong></td><td>트랜잭션 단위로 DB 연결 할당·해제</td><td>OLTP 웹 서버 (가장 많이 쓰임)</td></tr>
+    <tr><td><strong>Statement mode</strong></td><td>쿼리 단위로 연결 재사용</td><td>Prepared Statement 등과 충돌 주의</td></tr>
+  </tbody>
+</table>
+
+<p class="note">Transaction mode에서는 <code>SET</code>, <code>LISTEN</code>, <code>PREPARE</code> 등 세션 상태를 유지하는 명령이 제대로 동작하지 않을 수 있으므로, Prepared Statement는 PgBouncer에서 비활성화(<code>server_reset_query</code>)하거나 애플리케이션 단에서 꺼야 한다.</p>
+
+<h2>주요 사용처</h2>
+
+<table>
+  <thead><tr><th>분야</th><th>예시</th></tr></thead>
+  <tbody>
+    <tr><td><strong>Geospatial</strong></td><td>Uber 초기, Foursquare — PostGIS 표준</td></tr>
+    <tr><td><strong>금융 / 결제</strong></td><td>Stripe — ACID와 정확성</td></tr>
+    <tr><td><strong>SaaS 백엔드</strong></td><td>Instagram, Reddit, GitLab</td></tr>
+    <tr><td><strong>AI / RAG</strong></td><td>pgvector 기반 임베딩 저장소 — Supabase, Vercel</td></tr>
+    <tr><td><strong>클라우드 매니지드</strong></td><td>AWS RDS / Aurora PostgreSQL, GCP Cloud SQL, Azure Database for PostgreSQL</td></tr>
+    <tr><td><strong>국내 공공/금융</strong></td><td>오픈소스 전환 흐름 속 Oracle 대체 후보 1순위</td></tr>
+  </tbody>
+</table>
+
+<h2 class="related">관련 문서</h2>
+<ul class="related">
+  <li><a href="../MySQL/MySQL-기본.md">MySQL 기본</a> — MySQL과의 차이점 비교</li>
+  <li><a href="../데이터베이스-이론/database-transaction.md">데이터베이스 트랜잭션</a> — ACID, 격리 수준 개념</li>
+  <li><a href="../데이터베이스-이론/transaction-isolation-level.md">트랜잭션 격리 수준</a> — 격리 수준별 현상 상세</li>
+  <li><a href="../데이터베이스-이론/database-index.md">데이터베이스 인덱스</a> — 인덱스 원리 및 B-Tree 상세</li>
+  <li><a href="../데이터베이스-이론/database-replication.md">데이터베이스 복제</a> — 복제 아키텍처 개념</li>
+  <li><a href="../데이터베이스-이론/DB-커넥션.md">DB 커넥션</a> — 커넥션 풀 개념</li>
+</ul>
+
+</main>
+</body>
+</html>

@@ -1,0 +1,1059 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>TCP — 신뢰성 있는 연결 지향 프로토콜</title>
+<style>
+  :root {
+    --bg: #fafaf7;
+    --card: #ffffff;
+    --text: #1f2328;
+    --muted: #59636e;
+    --line: #d8dee4;
+    --accent: #0969da;
+    --accent-soft: #ddf4ff;
+    --warn: #cf222e;
+    --warn-soft: #ffebe9;
+    --ok: #1a7f37;
+    --ok-soft: #dafbe1;
+    --code-bg: #f6f8fa;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif;
+    line-height: 1.75;
+    font-size: 16px;
+  }
+  main { max-width: 880px; margin: 0 auto; padding: 48px 24px 96px; }
+  h1 { font-size: 2rem; margin: 0 0 8px; line-height: 1.3; }
+  h2 { font-size: 1.4rem; margin: 56px 0 16px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 1.12rem; margin: 32px 0 12px; }
+  h4 { font-size: 1rem; margin: 24px 0 8px; }
+  p { margin: 12px 0; }
+  .meta { color: var(--muted); font-size: 0.92rem; margin-bottom: 32px; }
+  .lead {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-left: 4px solid var(--accent);
+    border-radius: 10px;
+    padding: 18px 22px;
+    margin: 20px 0;
+  }
+  .analogy {
+    background: var(--accent-soft);
+    border-radius: 10px;
+    padding: 14px 18px;
+    margin: 16px 0;
+    color: #0a3069;
+  }
+  .analogy::before {
+    content: "비유";
+    display: inline-block;
+    font-weight: 700;
+    background: var(--accent);
+    color: #fff;
+    border-radius: 4px;
+    padding: 0 8px;
+    margin-right: 10px;
+    font-size: 0.85rem;
+  }
+  .callout {
+    background: var(--warn-soft);
+    border-radius: 10px;
+    padding: 14px 18px;
+    margin: 16px 0;
+  }
+  .note {
+    background: var(--code-bg);
+    border-radius: 10px;
+    padding: 14px 18px;
+    margin: 16px 0;
+    color: var(--muted);
+    font-size: 0.95rem;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 16px 0;
+    background: var(--card);
+    border-radius: 10px;
+    overflow: hidden;
+    font-size: 0.95rem;
+  }
+  th, td { padding: 10px 14px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+  th { background: #f0f3f6; font-weight: 650; }
+  tr:last-child td { border-bottom: none; }
+  tr.bad td { background: var(--warn-soft); }
+  code {
+    font-family: "SF Mono", Menlo, Consolas, monospace;
+    font-size: 0.9em;
+    background: var(--code-bg);
+    padding: 2px 6px;
+    border-radius: 4px;
+  }
+  pre {
+    background: #151b23;
+    color: #e6edf3;
+    padding: 18px 20px;
+    border-radius: 10px;
+    overflow-x: auto;
+    font-size: 0.88rem;
+    line-height: 1.6;
+  }
+  pre code { background: none; padding: 0; color: inherit; }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 20px 22px;
+    margin: 20px 0;
+  }
+  .tag-ok, .tag-no {
+    display: inline-block; border-radius: 999px; padding: 2px 10px; font-size: 0.85rem; font-weight: 600;
+  }
+  .tag-ok { background: var(--ok-soft); color: var(--ok); }
+  .tag-no { background: var(--warn-soft); color: var(--warn); }
+
+  /* 시퀀스 다이어그램 */
+  .seq-wrap {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 16px 12px 8px;
+    margin: 20px 0;
+  }
+  .seq-wrap .caption { color: var(--muted); font-size: 0.88rem; margin: 0 0 4px 8px; }
+  .seq-wrap .replay {
+    font: inherit; font-size: 0.85rem; padding: 4px 12px; margin: 0 0 8px 8px;
+    border-radius: 6px; border: 1px solid var(--line); background: #fff; cursor: pointer;
+  }
+  svg.seq { width: 100%; height: auto; display: block; }
+  svg.seq .life { stroke: #afb8c1; stroke-width: 2; stroke-dasharray: 4 6; }
+  svg.seq .head rect { fill: #f6f8fa; stroke: #afb8c1; stroke-width: 1.5; rx: 8; }
+  svg.seq .head text { font-size: 14px; font-weight: 600; text-anchor: middle; fill: var(--text); }
+  svg.seq .arrow { stroke: #59636e; stroke-width: 2; fill: none; }
+  svg.seq .arrow.lost { stroke: var(--warn); stroke-dasharray: 6 5; }
+  svg.seq .label { font-size: 13px; fill: var(--text); }
+  svg.seq .label.lost { fill: var(--warn); }
+  svg.seq .msg { opacity: 0; animation: showmsg 0.5s forwards; }
+  @keyframes showmsg { to { opacity: 1; } }
+  svg.seq .tail { font-size: 13px; fill: var(--accent); font-weight: 600; }
+  svg.seq .tail.done { fill: var(--ok); }
+  svg.seq .tailmark { opacity: 0; animation: showmsg 0.5s forwards; }
+
+  @media (prefers-reduced-motion: reduce) {
+    svg.seq .msg, svg.seq .tailmark { animation: none; opacity: 1; }
+  }
+
+  .anchor-target { scroll-margin-top: 24px; }
+  .related a, .refs a { color: var(--accent); text-decoration: none; }
+  .related a:hover, .refs a:hover { text-decoration: underline; }
+  .related li, .refs li { margin: 6px 0; }
+
+  /* ---------- 전체 흐름 애니메이션 ---------- */
+  .fa-wrap { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 0 16px 16px; margin: 20px 0; }
+  .fa-head { position: sticky; top: 0; z-index: 3; background: var(--card); border-radius: 12px 12px 0 0; padding: 14px 0 10px; border-bottom: 1px solid var(--line); margin-bottom: 8px; }
+  .fa-ctrl { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+  .fa-ctrl button { font: inherit; font-size: 0.9rem; padding: 6px 14px; border-radius: 8px; border: 1px solid var(--line); background: #fff; cursor: pointer; }
+  .fa-ctrl button:disabled { opacity: 0.4; cursor: default; }
+  .fa-ctrl #fa-play { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .fa-ctrl span { font-size: 0.9rem; color: var(--muted); margin-left: auto; }
+  .fa-speed { font-size: 0.9rem; color: var(--muted); margin-left: 8px; }
+  .fa-speed select { font: inherit; font-size: 0.9rem; padding: 5px 8px; border-radius: 8px; border: 1px solid var(--line); background: #fff; }
+  .fa-desc { background: var(--code-bg); border-radius: 8px; padding: 12px 16px; margin: 0; font-size: 0.95rem; min-height: 7.4em; }
+  .fa-legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 0.85rem; color: var(--muted); margin: 6px 2px 4px; }
+  .fa-legend i { display: inline-block; width: 22px; height: 0; border-top: 3px solid; vertical-align: middle; margin-right: 6px; }
+  .fa-legend i.sys { border-color: #0969da; }
+  .fa-legend i.pkt { border-color: #57606a; }
+  .fa-legend i.lost { border-color: var(--warn); border-top-style: dashed; }
+  .fa-legend i.retx { border-color: #9a6700; }
+  svg.fa-svg { width: 100%; height: auto; display: block; }
+  svg.fa-svg .fa-who { font-size: 15px; font-weight: 700; text-anchor: middle; fill: var(--text); }
+  svg.fa-svg .fa-side { font-size: 11px; text-anchor: middle; fill: var(--muted); }
+  svg.fa-svg .fa-life { stroke: #d0d7de; stroke-width: 2; stroke-dasharray: 4 6; }
+  svg.fa-svg .fa-life.kern { stroke: #8c959f; }
+  svg.fa-svg .fa-chip { fill: #eaeef2; stroke: #afb8c1; stroke-width: 1.5; transition: fill 0.3s, stroke 0.3s; }
+  svg.fa-svg .fa-chip.st-ok { fill: var(--ok-soft); stroke: var(--ok); }
+  svg.fa-svg .fa-chip.st-warn { fill: #fff8c5; stroke: #9a6700; }
+  svg.fa-svg .fa-chip.st-idle { fill: #eaeef2; stroke: #afb8c1; }
+  svg.fa-svg .fa-chip.st-mid { fill: var(--accent-soft); stroke: var(--accent); }
+  svg.fa-svg .fa-chiptext { font-size: 13px; font-weight: 700; text-anchor: middle; fill: var(--text); }
+  svg.fa-svg .fa-pk { transition: opacity 0.3s; }
+  svg.fa-svg .fa-pk.future { opacity: 0.13; }
+  svg.fa-svg .fa-pk.past { opacity: 0.42; }
+  svg.fa-svg .fa-pk.now { opacity: 1; }
+  svg.fa-svg .fa-pk.now .fa-label { font-weight: 700; }
+  svg.fa-svg .fa-arrow { stroke-width: 2.5; fill: none; }
+  svg.fa-svg .fa-arrow.fa-ok { stroke: #57606a; }
+  svg.fa-svg .fa-arrow.fa-sys { stroke: #0969da; }
+  svg.fa-svg .fa-arrow.fa-lost { stroke: var(--warn); stroke-dasharray: 7 5; }
+  svg.fa-svg .fa-arrow.fa-retx { stroke: #9a6700; }
+  svg.fa-svg .fa-label { font-size: 13px; text-anchor: middle; fill: var(--text); }
+  svg.fa-svg .fa-label.fa-sys { fill: #0969da; }
+  svg.fa-svg .fa-label.fa-lost { fill: var(--warn); }
+  svg.fa-svg .fa-label.fa-retx { fill: #9a6700; font-weight: 600; }
+  svg.fa-svg .fa-x { font-size: 13px; font-weight: 700; fill: var(--warn); }
+  svg.fa-svg .fa-box { stroke-width: 1.5; }
+  svg.fa-svg .fa-box.b0 { fill: #ddf4ff; stroke: #0969da; }
+  svg.fa-svg .fa-box.b1 { fill: #fbefff; stroke: #8250df; }
+  svg.fa-svg .fa-box.b2 { fill: #ffeff7; stroke: #bf3989; }
+  svg.fa-svg .fa-box.m { fill: #fff; stroke: #57606a; }
+  svg.fa-svg .fa-boxtext { font-size: 13px; font-weight: 600; text-anchor: middle; fill: var(--text); }
+
+  /* ---------- 목차 ---------- */
+  .toc { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px 22px 12px; margin: 0 0 32px; }
+  .toc-title { margin: 0 0 8px; font-weight: 700; }
+  .toc ol { margin: 0; padding-left: 1.4em; columns: 2; column-gap: 32px; }
+  .toc > ol > li { break-inside: avoid; margin: 4px 0; }
+  .toc ul { margin: 2px 0 6px; padding-left: 1.1em; font-size: 0.88rem; list-style: disc; }
+  .toc ul li { margin: 1px 0; }
+  .toc a { color: var(--accent); text-decoration: none; }
+  .toc a:hover { text-decoration: underline; }
+  h2, h3 { scroll-margin-top: 16px; }
+  @media (max-width: 640px) { .toc ol { columns: 1; } }
+</style>
+</head>
+<body>
+<main>
+
+<h1>TCP — 신뢰성 있는 연결 지향 프로토콜</h1>
+<div class="meta">최종 업데이트: 2026-11-17 | RFC 9293(2022, 구 RFC 793) 기준</div>
+
+<nav class="toc" aria-label="목차">
+  <p class="toc-title">목차</p>
+  <ol>
+    <li><a href="#concept">개념</a></li>
+    <li><a href="#history">배경/역사</a></li>
+    <li><a href="#guarantees">TCP가 보장하는 네 가지</a>
+      <ul>
+        <li><a href="#tcp-vs-udp">TCP vs UDP</a></li>
+      </ul>
+    </li>
+    <li><a href="#segment-mss">세그먼트와 MSS</a>
+      <ul>
+        <li><a href="#mss-who">누가, 언제 정하나</a></li>
+        <li><a href="#mss-default">기본값과 예외</a></li>
+        <li><a href="#mss-timestamp">광고한 MSS와 실제 데이터 크기는 다르다</a></li>
+        <li><a href="#mss-control">앱과 운영자가 건드릴 수 있는 것</a></li>
+      </ul>
+    </li>
+    <li><a href="#flags">TCP 헤더의 제어 플래그</a>
+      <ul>
+        <li><a href="#s-3">tcpdump 표기 — 점(.)이 ACK</a></li>
+      </ul>
+    </li>
+    <li><a href="#overview-flow">연결 전체 흐름 한눈에 보기 — 앱, 커널, 네트워크</a></li>
+    <li><a href="#handshake">연결 맺기 — 3-way handshake</a></li>
+    <li><a href="#data-transfer">데이터 주고받기 — 시퀀스 번호와 ACK</a>
+      <ul>
+        <li><a href="#s-4">Ack 번호 = "다음에 받을 번호" = Seq + Len</a></li>
+        <li><a href="#s-5">예외 — SYN과 FIN은 Len=0이어도 1칸 먹는다</a></li>
+      </ul>
+    </li>
+    <li><a href="#ack-deep">ACK 깊이 읽기 — piggyback과 두 층위</a>
+      <ul>
+        <li><a href="#s-6">[PSH,ACK] 한 줄에는 두 주체가 들어있다</a></li>
+        <li><a href="#s-7">piggyback — ACK가 데이터에 업혀 간다</a></li>
+        <li><a href="#s-8">ack 번호는 커널이 책임진다</a></li>
+        <li><a href="#s-9">ACK가 안 와도 "무조건 못 받음"은 아니다</a></li>
+        <li><a href="#s-10">TCP ACK가 와도 "앱이 처리한" 건 아니다</a></li>
+      </ul>
+    </li>
+    <li><a href="#flow-congestion">흐름 제어와 혼잡 제어</a>
+      <ul>
+        <li><a href="#s-11">흐름 제어 (Flow Control) — 받는 쪽 배려</a></li>
+        <li><a href="#s-12">혼잡 제어 (Congestion Control) — 네트워크 배려</a></li>
+      </ul>
+    </li>
+    <li><a href="#close">연결 끊기 — 4-way handshake와 RST</a>
+      <ul>
+        <li><a href="#s-13">정상 종료 — FIN이 양방향으로 두 번</a></li>
+        <li><a href="#s-14">비정상 종료 — RST</a></li>
+      </ul>
+    </li>
+    <li><a href="#summary">정리</a></li>
+    <li><a href="#related">관련 문서</a></li>
+    <li><a href="#refs">출처</a></li>
+  </ol>
+</nav>
+
+
+<h2 id="concept">개념</h2>
+
+<div class="lead">
+<strong>TCP(Transmission Control Protocol)</strong>는 <strong>데이터를 순서대로, 빠짐없이, 정확히 전달하는 것을 보장</strong>하는 전송 계층(L4) 프로토콜이다.
+인터넷에서 "한 바이트도 잃으면 안 되는" 통신 — 웹(HTTP), 메일(SMTP), 문자 발송(SMPP) 등 — 은 거의 다 TCP 위에서 돈다.
+</div>
+
+<div class="analogy">
+받는 사람 확인이 필요한 <strong>등기우편</strong>이다. 보낼 때마다 "받았다는 수령증(ACK)"을 돌려받는다.
+여러 통을 보내도 <strong>번호를 매겨(시퀀스) 순서대로</strong> 정리된다.
+수령증이 일정 시간 안에 안 오면 발송인이 다시 보내는데, 얼마나 기다릴지와 몇 번까지 재발송할지는 발송 담당(OS)이 정한 규칙에 따른다. 수령증이 와도 받는 사람이 그 내용을 처리했다는 뜻은 아니다.
+반대편 <a href="#tcp-vs-udp">UDP</a>는 수령증 없이 그냥 던지는 일반우편이다.
+</div>
+
+<p>핵심은 TCP가 <strong>연결을 먼저 맺고(connection-oriented)</strong>, 그 연결 위에서 <strong>신뢰성</strong>을 책임진다는 점이다. 그동안 <a href="../../../../Linux/네트워크/tcpdump.md">tcpdump</a>에서 본 <code>[S]</code>, <code>[P.]</code>, <code>[R.]</code> 같은 플래그가 전부 이 연결을 관리하는 TCP의 신호다.</p>
+
+<p>애플리케이션은 TCP를 직접 다루지 않고 <strong>소켓</strong> API(<code>socket</code>/<code>bind</code>/<code>listen</code>/<code>accept</code>/<code>connect</code>)로 쓴다. 연결을 식별하는 포트와 소켓의 관계는 <a href="../../port-vs-socket.html">port-vs-socket</a>에서 다룬다.</p>
+
+<h2 id="history">배경/역사</h2>
+
+<table>
+  <thead>
+    <tr><th>시기</th><th>내용</th></tr>
+  </thead>
+  <tbody>
+    <tr><td>1974</td><td><strong>Vint Cerf</strong>와 <strong>Bob Kahn</strong>이 TCP 개념 논문 발표 ("A Protocol for Packet Network Intercommunication")</td></tr>
+    <tr><td>1981</td><td><strong>RFC 793</strong> 으로 표준화. TCP의 기본 명세 확정</td></tr>
+    <tr><td>1981~</td><td>IP에서 분리 — TCP(신뢰성) + IP(주소·라우팅)로 역할 분담 → <strong>TCP/IP</strong> (<a href="../../네트워크-모델/TCP-IP-Model.md">TCP-IP-Model</a>)</td></tr>
+    <tr><td>1988~</td><td>Van Jacobson이 <strong>혼잡 제어</strong>(느린 시작 등) 도입 — 인터넷 붕괴(congestion collapse)를 막음</td></tr>
+    <tr><td>2022</td><td><strong>RFC 9293</strong> 으로 통합·갱신 (793 등 여러 RFC를 대체)</td></tr>
+  </tbody>
+</table>
+
+<p>TCP는 IP와 한 몸처럼 쓰여 <strong>TCP/IP</strong>라 불린다. IP는 "어디로 보낼지(주소·경로)"만 책임지고 도착·순서를 보장하지 않는데, 그 위에서 <strong>TCP가 신뢰성을 얹어</strong> 완성한다.</p>
+
+<h2 id="guarantees">TCP가 보장하는 네 가지</h2>
+
+<p>TCP의 정체성은 "무엇을 보장하느냐"에 있다.</p>
+
+<table>
+  <thead>
+    <tr><th>보장</th><th>내용</th><th>수단</th></tr>
+  </thead>
+  <tbody>
+    <tr><td><strong>신뢰성</strong></td><td>데이터가 반드시 도착 (유실 시 재전송)</td><td>ACK + 재전송</td></tr>
+    <tr><td><strong>순서</strong></td><td>보낸 순서대로 재조립</td><td>시퀀스 번호</td></tr>
+    <tr><td><strong>흐름 제어</strong></td><td>받는 쪽이 감당할 속도로 조절</td><td>수신 윈도우(rwnd)</td></tr>
+    <tr><td><strong>혼잡 제어</strong></td><td>네트워크가 막히면 속도 양보</td><td>혼잡 윈도우(cwnd)</td></tr>
+  </tbody>
+</table>
+
+<div class="note">
+TCP는 데이터를 "메시지 덩어리"가 아니라 <strong>연속된 바이트 스트림</strong>으로 다룬다. 그래서 보낸 쪽이 한 번에 보낸 게 받는 쪽에서 쪼개져 오거나 합쳐져 올 수 있다.
+경계를 정하는 방법까지 자세히 보려면 <a href="TCP-바이트-스트림.html">TCP 바이트 스트림</a>을 참고.
+</div>
+
+<h3 id="tcp-vs-udp" class="anchor-target">TCP vs UDP</h3>
+
+<table>
+  <thead>
+    <tr><th>구분</th><th>TCP</th><th>UDP</th></tr>
+  </thead>
+  <tbody>
+    <tr><td>연결</td><td>연결 지향(handshake 먼저)</td><td>비연결(바로 던짐)</td></tr>
+    <tr><td>신뢰성</td><td>보장(재전송)</td><td>없음(유실돼도 모름)</td></tr>
+    <tr><td>순서</td><td>보장</td><td>없음</td></tr>
+    <tr><td>속도</td><td>상대적으로 느림(오버헤드)</td><td>빠름</td></tr>
+    <tr><td>용도</td><td>웹·메일·문자발송·파일</td><td>영상 스트리밍·DNS·게임</td></tr>
+  </tbody>
+</table>
+
+<h2 id="segment-mss">세그먼트와 MSS</h2>
+
+<p>세그먼트는 TCP가 데이터를 나눠 보내는 조각이다. TCP 헤더(보통 20바이트)와 데이터로 이루어진다. 세그먼트 하나에 실을 수 있는 데이터의 최대 크기를 <strong>MSS(Maximum Segment Size)</strong>라고 부른다. 앱이 보낼 때마다 정하는 값이 아니라, <strong>연결을 맺을 때 각 호스트의 OS가 정한다.</strong></p>
+
+<div class="analogy">
+택배 상자 크기 제한과 같다. 택배사마다 받을 수 있는 최대 상자 크기가 있고, 보내는 사람은 그 제한을 넘지 않는 상자로 나눠 보낸다. 물건이 얼마나 큰지와 상관없이 상자 하나의 최대 크기는 정해져 있다.
+</div>
+
+<h3 id="mss-who">누가, 언제 정하나</h3>
+<ol>
+  <li><strong>각 호스트의 OS 커널</strong>이 자기 MSS를 계산한다. 나가는 네트워크 인터페이스의 <strong>MTU</strong>에서 IP 헤더와 TCP 헤더를 뺀 값이다. 이더넷(MTU 1500)이면 1500 − 20 − 20 = <strong>1460바이트</strong>다. MTU는 TCP가 아니라 링크·IP 계층의 개념이라 <a href="../IP.html#mtu">IP 문서의 MTU와 단편화</a>에서 다룬다.</li>
+  <li><a href="#handshake">3-way handshake</a> 때 각 커널이 SYN, SYN+ACK 패킷에 <strong>"나는 이 크기까지 받을 수 있다"</strong>는 MSS 옵션을 실어 알린다.</li>
+  <li>각 쪽은 상대가 알려 준 MSS와 자기 쪽 한도(경로 MTU 포함) 중 <strong>작은 값</strong>을 그 연결의 조각 크기로 쓴다. 상대가 감당할 수 없는 크기로 보내지 않기 위해서다. 이후 데이터를 보낼 때마다 새로 정하지 않는다.</li>
+</ol>
+
+<p>클라이언트든 서버든 똑같이 한다. TCP는 대칭이라 보내는 쪽 커널이 자기 연결의 MSS로 데이터를 자른다.</p>
+
+<table>
+  <thead>
+    <tr><th>용어</th><th>뜻</th><th>예</th></tr>
+  </thead>
+  <tbody>
+    <tr><td><strong>MSS</strong></td><td>세그먼트 하나의 데이터(payload) 최대 크기. 헤더는 제외</td><td>1460바이트</td></tr>
+    <tr><td>세그먼트 크기</td><td>TCP 헤더를 포함한 세그먼트 하나의 크기</td><td>1460 + TCP 헤더 20 = 1480바이트</td></tr>
+    <tr><td>패킷 크기</td><td>세그먼트에 IP 헤더를 더한 크기. 링크의 MTU 이내여야 한다</td><td>1480 + IP 헤더 20 = 1500바이트</td></tr>
+  </tbody>
+</table>
+
+<h3 id="mss-default">기본값과 예외</h3>
+<ul>
+  <li>MSS 옵션이 없으면 RFC 9293 기준 기본값은 IPv4에서 536바이트다.</li>
+  <li>경로 MTU 탐색(<a href="../IP.html#pmtud">PMTUD</a>)으로 실제 경로에서 통과할 수 있는 크기를 찾아, MSS를 더 줄일 수도 있다.</li>
+</ul>
+
+<h3 id="mss-timestamp">광고한 MSS와 실제 데이터 크기는 다르다</h3>
+
+<p>tcpdump로 보면 SYN에는 <code>mss 1460</code>이 찍히는데, 데이터 세그먼트는 <code>length 1448</code>처럼 조금 작게 나올 때가 많다. Linux는 기본으로 <strong>TCP 타임스탬프 옵션(12바이트)</strong>을 모든 세그먼트에 붙이고, 그만큼 한 조각의 데이터가 줄어서 1460 − 12 = 1448이 된다. 광고한 MSS와 실제 데이터 크기가 다른 것은 정상이다.</p>
+
+<pre><code>Flags [S],  seq 0, win 64240, options [mss 1460,sackOK,TS val ... ecr 0,nop,wscale 7], length 0
+Flags [.],  seq 1:1449, ack 1, options [nop,nop,TS val ... ecr ...], length 1448</code></pre>
+
+<p>보내는 쪽에서 tcpdump를 뜨면 반대로 MSS보다 훨씬 큰 덩어리가 한 세그먼트처럼 보일 수도 있다. NIC가 쪼개는 일을 대신하는 TSO 때문이고, 자세한 내용은 <a href="TCP-바이트-스트림.html">TCP 바이트 스트림</a>에서 다룬다.</p>
+
+<h3 id="mss-control">앱과 운영자가 건드릴 수 있는 것</h3>
+<ul>
+  <li><strong>앱</strong>은 <code>send()</code>에서 MSS를 지정하지 않는다. 몇 바이트를 보낼지만 정한다.</li>
+  <li>소켓 옵션 <code>TCP_MAXSEG</code>를 연결 전에 설정하면 더 작은 MSS를 SYN에 실어 보낸다. 인터페이스 MTU보다 큰 값은 효과가 없다.</li>
+  <li><strong>운영자</strong>는 인터페이스 MTU를 바꾸거나, 라우터·방화벽에서 TCP MSS를 줄여 주는 <strong>MSS clamping</strong>을 건다. VPN·터널처럼 MTU가 줄어드는 구간에서 쓴다 (<a href="../IP.html#pmtud">PMTUD 블랙홀</a> 참고).</li>
+</ul>
+
+<p class="note">세그먼트 크기는 메시지 경계와 무관하게 TCP가 자르는 기준이다. 받는 쪽 앱이 <code>recv</code>로 몇 바이트를 읽는지와는 별개다. 자세한 내용은 <a href="TCP-바이트-스트림.html">TCP 바이트 스트림</a>을 참고.</p>
+
+<h2 id="flags">TCP 헤더의 제어 플래그</h2>
+
+<p>TCP는 모든 패킷(세그먼트) 앞에 헤더를 붙이고, 그 안의 <strong>제어 플래그(1비트 스위치)</strong>로 의도를 전달한다. tcpdump에서 보던 그 신호들이다.</p>
+
+<table>
+  <thead>
+    <tr><th>플래그</th><th>이름</th><th>역할</th></tr>
+  </thead>
+  <tbody>
+    <tr><td><strong>SYN</strong></td><td>Synchronize</td><td>연결 시작 (시퀀스 번호 동기화)</td></tr>
+    <tr><td><strong>ACK</strong></td><td>Acknowledgment</td><td>데이터 수신 확인</td></tr>
+    <tr><td><strong>PSH</strong></td><td>Push</td><td>버퍼링 말고 즉시 앱에 전달 (실데이터 동반)</td></tr>
+    <tr><td><strong>FIN</strong></td><td>Finish</td><td>정상 종료 요청</td></tr>
+    <tr><td><strong>RST</strong></td><td>Reset</td><td>비정상 강제 종료</td></tr>
+    <tr><td>URG</td><td>Urgent</td><td>긴급 데이터 (현재 거의 미사용)</td></tr>
+  </tbody>
+</table>
+
+<p>PSH를 실어 보낸 작은 데이터는 <strong>Nagle 알고리즘</strong>이 모아 보내면서 지연이 생길 수 있다. 실시간성이 중요하면 소켓 옵션 <code>TCP_NODELAY</code>로 끈다.</p>
+
+<h3 id="s-3">tcpdump 표기 — 점(<code>.</code>)이 ACK</h3>
+
+<p><a href="../../../../Linux/네트워크/tcpdump.md">tcpdump</a>는 이 플래그를 약자로 보여주며, <strong>점(<code>.</code>)은 ACK</strong>를 뜻한다.</p>
+
+<table>
+  <thead>
+    <tr><th>표기</th><th>실제</th><th>의미</th></tr>
+  </thead>
+  <tbody>
+    <tr><td><code>[S]</code></td><td>SYN</td><td>연결 요청</td></tr>
+    <tr><td><code>[S.]</code></td><td>SYN+ACK</td><td>연결 수락</td></tr>
+    <tr><td><code>[.]</code></td><td>ACK</td><td>빈 확인</td></tr>
+    <tr><td><code>[P.]</code></td><td>PSH+ACK</td><td>데이터 전달</td></tr>
+    <tr><td><code>[F.]</code></td><td>FIN+ACK</td><td>정상 종료</td></tr>
+    <tr><td><code>[R.]</code></td><td>RST+ACK</td><td>강제 끊김</td></tr>
+  </tbody>
+</table>
+
+<p>연결 상태는 <code>ss -tn</code>(연결 상태), <code>ss -tnlp</code>(리슨 포트)로 보고, 패킷 단위는 tcpdump로 본다.</p>
+
+<h2 id="overview-flow">연결 전체 흐름 한눈에 보기 — 앱, 커널, 네트워크</h2>
+
+<p>TCP 연결은 <strong>맺기 → 주고받기 → 끊기</strong>의 정해진 절차를 따른다. 먼저 전체를 애니메이션으로 보고, 이어지는 절에서 단계별로 자세히 본다.</p>
+
+<p>아래는 한 연결이 <strong>열리고, 데이터를 주고받고, 유실을 메우고, 닫히는</strong> 전 과정이다. 가운데 두 줄은 각 호스트의 <strong>OS 커널</strong>(TCP가 사는 곳)이고, 바깥 두 줄은 <strong>앱</strong>이다. 앱은 파란 화살표(시스템 콜)로 커널에 부탁만 하고, 패킷을 만들고 자르고 확인하고 다시 보내는 일은 전부 커널이 한다. 커널 위의 상태 이름(<code>LISTEN</code>, <code>ESTABLISHED</code>, <code>TIME-WAIT</code> 등)은 <code>ss -tn</code>으로 실제로 보이는 그 값이다.</p>
+
+<div class="analogy"><strong>커널</strong>은 OS의 핵심부로, 앱과 하드웨어(CPU, 메모리, 네트워크 카드) 사이에서 실제 일을 대신해 주는 부분이다. TCP 구현이 이 커널 안에 들어 있어서, 시퀀스 번호 매기기, 자르기, ACK, 재전송 타이머를 모두 커널이 한다. 앱은 <code>send</code>, <code>recv</code> 같은 시스템 콜로 부탁만 한다. 우체국에 소포를 맡기는 손님이 앱이고, 상자를 나누고 경로를 정하는 직원이 커널이다.</div>
+
+<div class="fa-wrap">
+  <div class="fa-head">
+    <div class="fa-ctrl">
+      <button id="fa-prev" type="button">◀ 이전</button>
+      <button id="fa-play" type="button">▶ 재생</button>
+      <button id="fa-next" type="button">다음 ▶</button>
+      <label class="fa-speed">속도 <select id="fa-speed">
+        <option value="10000">0.5x</option>
+        <option value="5000" selected>1x</option>
+        <option value="2500">2x</option>
+        <option value="1700">3x</option>
+      </select></label>
+      <span id="fa-count">1 / 26</span>
+    </div>
+    <p class="fa-desc" id="fa-desc"></p>
+  </div>
+  <div class="fa-legend">
+    <span><i class="sys"></i>앱 ↔ 커널 (시스템 콜)</span>
+    <span><i class="pkt"></i>네트워크로 나가는 TCP 패킷</span>
+    <span><i class="lost"></i>유실</span>
+    <span><i class="retx"></i>재전송</span>
+  </div>
+  <svg class="fa-svg" id="fa-svg" role="img" aria-label="TCP 연결의 전체 흐름: 앱과 커널을 나눠 보여 주는 listen, 3-way handshake, 세그먼트 분할, 유실과 재전송, 4-way 종료"></svg>
+</div>
+
+<script>
+(function () {
+  var NS = 'http://www.w3.org/2000/svg';
+  function mk(tag, attrs, parent, text) {
+    var e = document.createElementNS(NS, tag);
+    for (var k in attrs) e.setAttribute(k, attrs[k]);
+    if (text != null) e.textContent = text;
+    if (parent) parent.appendChild(e);
+    return e;
+  }
+
+  var X = { CA: 90, CK: 290, SK: 610, SA: 810 };
+  var TOP = 122, PITCH = 44;
+
+  // a: 화살표 목록 [{f, t, label, kind: 'sys'|'pkt'|'lost'|'retx'}]
+  // note: 커널 줄 위에 그리는 상자 {at, boxes: [[폭, 글자, 색클래스], ...]}
+  // c, s: 클라이언트/서버 커널의 상태
+  var STEPS = [
+    { a: [{ f: 'SA', t: 'SK', label: 'listen()', kind: 'sys' }], c: 'CLOSED', s: 'LISTEN',
+      t: '<strong>서버 앱</strong>이 <code>socket</code> → <code>bind</code> → <code>listen()</code>으로 "이 포트로 오는 연결을 받아 달라"고 커널에 부탁한다(파란 화살표). 서버 <strong>커널</strong>이 포트를 열고 <code>LISTEN</code> 상태가 된다. 이때부터 연결을 기다리는 일은 커널이 한다.' },
+    { a: [{ f: 'CA', t: 'CK', label: 'connect()', kind: 'sys' }], c: 'CLOSED', s: 'LISTEN',
+      t: '<strong>클라이언트 앱</strong>이 <code>connect()</code>로 "저 서버에 연결해 줘"라고 커널에 부탁한다. 앱은 연결이 끝날 때까지 여기서 기다리고(블록), 이후의 패킷 주고받기는 전부 커널이 한다.' },
+    { a: [{ f: 'CK', t: 'SK', label: 'SYN  seq=0  MSS=1460' }], c: 'SYN-SENT', s: 'LISTEN',
+      t: '클라이언트 <strong>커널</strong>이 SYN 패킷을 보내고 <code>SYN-SENT</code>가 된다. 자기 시작 시퀀스 번호와 "나는 이 크기까지 받는다"는 MSS를 함께 알린다. 여기부터 회색 화살표는 네트워크로 나가는 TCP 패킷이다.' },
+    { a: [{ f: 'SK', t: 'CK', label: 'SYN+ACK  seq=0  ack=1  MSS=1460' }], c: 'SYN-SENT', s: 'SYN-RECEIVED',
+      t: '서버 커널이 SYN을 받아 <code>SYN-RECEIVED</code>가 되고, 자기 시작 번호와 <code>ack=1</code>을 보낸다. SYN은 데이터가 없어도 번호 한 칸을 먹으므로 <code>0 + 1 = 1</code>이다. 서버도 자기 MSS를 알려서, 이후 조각 크기는 양쪽 MSS 중 작은 값으로 정해진다.' },
+    { a: [{ f: 'CK', t: 'SK', label: 'ACK  ack=1' }], c: 'ESTABLISHED', s: 'ESTABLISHED',
+      t: '클라이언트 커널이 ACK를 보내 양쪽 커널이 <code>ESTABLISHED</code>가 된다. 여기까지가 3-way handshake이고, 앱은 이 과정에 전혀 관여하지 않았다.' },
+    { a: [{ f: 'CK', t: 'CA', label: 'connect() 반환', kind: 'sys' }, { f: 'SK', t: 'SA', label: 'accept() 반환', kind: 'sys' }], c: 'ESTABLISHED', s: 'ESTABLISHED',
+      t: '연결이 만들어졌으니 커널이 앱을 깨운다. 클라이언트 앱의 <code>connect()</code>가 돌아오고, <code>accept()</code>로 기다리던 서버 앱은 연결 하나를 받아 간다. 이제 앱들이 데이터를 보낼 수 있다.' },
+    { a: [{ f: 'CA', t: 'CK', label: 'send(3000바이트)', kind: 'sys' }], c: 'ESTABLISHED', s: 'ESTABLISHED',
+      t: '클라이언트 앱이 <code>send()</code>로 3000바이트를 <strong>한 번에</strong> 커널에 넘긴다. 커널은 이 바이트를 송신 버퍼에 복사해 두고 <code>send()</code>를 돌려보낸다. 앱이 하는 일은 여기까지이고, 어떻게 나눠 보낼지는 앱이 정하지 않는다.' },
+    { note: { at: 'CK', boxes: [[92, '1~1460', 'b0'], [92, '1461~2920', 'b1'], [92, '2921~3000', 'b2']] }, c: 'ESTABLISHED', s: 'ESTABLISHED',
+      t: '<strong>클라이언트 커널이 송신 버퍼의 3000바이트를 MSS(1460) 크기로 자른다.</strong> 1460 + 1460 + 80바이트 세 조각이 되고, 조각마다 시퀀스 번호가 담긴 TCP 헤더를 붙인다. "세그먼트를 만든다"는 것이 바로 이 일이다. 서버가 보내는 쪽이라면 서버 커널이 똑같이 한다.' },
+    { a: [{ f: 'CK', t: 'SK', label: 'seq=1  len=1460' }], c: 'ESTABLISHED', s: 'ESTABLISHED',
+      t: '첫 번째 세그먼트가 나간다. 서버 커널이 수신 버퍼에 받아 둔다.' },
+    { a: [{ f: 'CK', t: 'SK', label: 'seq=1461  len=1460', kind: 'lost' }], c: 'ESTABLISHED', s: 'ESTABLISHED',
+      t: '두 번째 세그먼트는 가는 길에 <strong>유실</strong>된다. 클라이언트 커널은 유실 여부를 모른 채 ACK를 기다린다. 이 재전송 타이머를 돌리는 것도 커널이다.' },
+    { a: [{ f: 'CK', t: 'SK', label: 'seq=2921  len=80' }], c: 'ESTABLISHED', s: 'ESTABLISHED',
+      t: '세 번째 세그먼트는 도착한다. 하지만 서버 커널 입장에서는 1461~2920이 비어 있다.' },
+    { a: [{ f: 'SK', t: 'CK', label: 'ACK  ack=1461' }], c: 'ESTABLISHED', s: 'ESTABLISHED',
+      t: '서버 커널은 "1460까지만 이어서 받았고, 다음은 1461"이라고 답한다. 2921~3000은 이미 도착했지만 앞이 비어 있어 수신 버퍼에 보관만 하고, <strong>서버 앱에는 아직 올리지 않는다.</strong>' },
+    { a: [{ f: 'CK', t: 'SK', label: '재전송  seq=1461  len=1460', kind: 'retx' }], c: 'ESTABLISHED', s: 'ESTABLISHED',
+      t: 'ack가 1461에서 멈춰 있으니, 타이머(RTO)가 지나면 클라이언트 커널이 비어 있는 조각만 다시 보낸다. 얼마나 기다리고 몇 번 재시도할지는 OS 설정에 따른다. 이 재전송은 앱이 모르는 사이 커널이 처리한다.' },
+    { note: { at: 'SK', boxes: [[290, '1460 + 1460 + 80 = 3000바이트', 'm']] }, c: 'ESTABLISHED', s: 'ESTABLISHED',
+      t: '빠졌던 조각이 도착하자 서버 <strong>커널</strong>이 수신 버퍼에서 시퀀스 번호 순서대로 조각을 이어 붙인다. 3000바이트가 경계 없는 한 줄이 된다.' },
+    { a: [{ f: 'SK', t: 'CK', label: 'ACK  ack=3001' }], c: 'ESTABLISHED', s: 'ESTABLISHED',
+      t: '서버 커널이 "3000까지 전부 받았고 다음은 3001"이라고 확인한다. 누적 확인이라 보관해 둔 2921~3000도 함께 확인된다.' },
+    { a: [{ f: 'SK', t: 'SA', label: 'recv() → 3000바이트', kind: 'sys' }], c: 'ESTABLISHED', s: 'ESTABLISHED',
+      t: '이제야 서버 앱이 <code>recv()</code>로 데이터를 읽어 간다. 한 번에 몇 바이트를 받을지는 <code>recv()</code>에 준 버퍼 크기와 그 시점에 쌓인 양에 달려 있다. 3000바이트가 한 번에 오는 것은 이 예시의 가정이다.' },
+    { a: [{ f: 'SA', t: 'SK', label: 'send(응답 50바이트)', kind: 'sys' }], c: 'ESTABLISHED', s: 'ESTABLISHED',
+      t: '서버 앱이 요청을 처리하고 <code>send()</code>로 응답 50바이트를 커널에 넘긴다. 우리 눈에는 "응답"이지만, <strong>TCP 입장에서는 그냥 서버가 보내는 새 데이터</strong>다. 클라이언트가 보낸 3000바이트와 똑같이 취급하고 방향만 반대다. (SYN은 연결을 맺을 때만 쓰는 플래그라 여기서는 나오지 않는다.)' },
+    { a: [{ f: 'SK', t: 'CK', label: 'PSH,ACK  seq=1  len=50  (앱 응답)' }], c: 'ESTABLISHED', s: 'ESTABLISHED',
+      t: '서버 커널이 이 데이터를 세그먼트로 만들어 보낸다. 시퀀스 번호는 서버 쪽 번호(<code>seq=1</code>)로 새로 매기고, 헤더에는 클라이언트 데이터에 대한 <code>ack=3001</code>이 계속 실려 있다. 모든 세그먼트는 ack 필드를 가진다. 서버 앱이 바로 응답하면 앞의 순수 ACK 대신 이 패킷에 ACK가 업혀 가기도 한다(piggyback).' },
+    { a: [{ f: 'CK', t: 'SK', label: 'ACK  ack=51' }, { f: 'CK', t: 'CA', label: 'recv() → 응답 50바이트', kind: 'sys' }], c: 'ESTABLISHED', s: 'ESTABLISHED',
+      t: '클라이언트 커널이 두 가지를 한다. 서버 커널에게 <strong>TCP ACK</strong>(<code>ack=51</code>, "50바이트 잘 받았고 다음은 51")를 보내고, 동시에 클라이언트 앱의 <code>recv()</code>에 응답을 올려 준다. 이 응답이 <strong>앱 레벨 ACK</strong>("서버 앱이 접수했다")이고, 앞의 TCP ACK(<code>ack=3001</code>)와는 층위가 다르다. TCP ACK는 서버 커널까지 도착했다는 뜻일 뿐, 서버 앱이 처리했다는 증거는 이 응답뿐이다.' },
+    { a: [{ f: 'CA', t: 'CK', label: 'close()', kind: 'sys' }], c: 'ESTABLISHED', s: 'ESTABLISHED',
+      t: '클라이언트 앱이 더 보낼 게 없어 <code>close()</code>를 부른다. 연결을 닫는 패킷은 커널이 만들어 보낸다.' },
+    { a: [{ f: 'CK', t: 'SK', label: 'FIN,ACK  seq=3001' }], c: 'FIN-WAIT-1', s: 'ESTABLISHED',
+      t: '클라이언트 커널이 "나는 더 보낼 게 없다"는 FIN을 보내고 <code>FIN-WAIT-1</code>이 된다. FIN도 번호 한 칸을 먹는다.' },
+    { a: [{ f: 'SK', t: 'CK', label: 'ACK  ack=3002' }, { f: 'SK', t: 'SA', label: 'recv() → 0 (EOF)', kind: 'sys' }], c: 'FIN-WAIT-2', s: 'CLOSE-WAIT',
+      t: '서버 커널이 FIN을 확인하고 <code>CLOSE-WAIT</code>가 된다. 동시에 서버 앱의 <code>recv()</code>가 0을 돌려주어 "상대가 닫았다"는 것을 알린다. <strong>서버 앱이 <code>close()</code>를 부르기 전까지 <code>CLOSE-WAIT</code>로 남고,</strong> 이 상태가 쌓여 있으면 앱이 소켓을 안 닫고 있다는 신호다.' },
+    { a: [{ f: 'SA', t: 'SK', label: 'close()', kind: 'sys' }], c: 'FIN-WAIT-2', s: 'CLOSE-WAIT',
+      t: '서버 앱도 데이터를 다 보냈으니 <code>close()</code>를 부른다.' },
+    { a: [{ f: 'SK', t: 'CK', label: 'FIN,ACK  seq=51' }], c: 'FIN-WAIT-2', s: 'LAST-ACK',
+      t: '서버 커널이 자기 쪽 FIN을 보내고 <code>LAST-ACK</code>가 된다. 양방향 연결이라 각 방향을 따로 닫아야 해서 FIN이 두 번 오간다. 그래서 4-way다.' },
+    { a: [{ f: 'CK', t: 'SK', label: 'ACK  ack=52' }], c: 'TIME-WAIT', s: 'CLOSED',
+      t: '클라이언트 커널이 마지막 ACK를 보낸다. 서버는 <code>CLOSED</code>가 되고, 먼저 끊은 클라이언트는 <code>TIME-WAIT</code>로 보통 2×MSL 동안 남는다. 뒤늦게 도착하는 패킷이 다음 연결을 오염시키지 않게 막는 안전장치다.' },
+    { c: 'CLOSED', s: 'CLOSED',
+      t: '<code>TIME-WAIT</code>가 끝나면 클라이언트 커널도 <code>CLOSED</code>가 되어 연결이 사라진다. 짧은 연결을 대량으로 맺고 끊으면 이 <code>TIME-WAIT</code> 소켓이 수만 개 쌓여 로컬 포트가 고갈되므로, 반복 통신은 연결을 재사용한다(커넥션 풀·keep-alive).' }
+  ];
+
+  // 화살표나 상자가 있는 단계에만 행 번호를 준다
+  var rowOf = [], r = 0, i;
+  for (i = 0; i < STEPS.length; i++) rowOf.push((STEPS[i].a || STEPS[i].note) ? r++ : -1);
+  var H = TOP + r * PITCH + 24;
+
+  var svg = document.getElementById('fa-svg');
+  svg.setAttribute('viewBox', '0 0 900 ' + H);
+
+  var defs = mk('defs', {}, svg);
+  [['ok', '#57606a'], ['sys', '#0969da'], ['lost', '#cf222e'], ['retx', '#9a6700']].forEach(function (d) {
+    var m = mk('marker', { id: 'fa-ar-' + d[0], viewBox: '0 0 10 10', refX: '9', refY: '5',
+      markerWidth: '7', markerHeight: '7', orient: 'auto-start-reverse' }, defs);
+    mk('path', { d: 'M0,0 L10,5 L0,10 z', fill: d[1] }, m);
+  });
+
+  // 네 개의 줄: [키, 이름, 설명, 커널 여부]
+  [['CA', '클라이언트 앱', '프로그램', false], ['CK', '클라이언트 커널', 'OS 안의 TCP', true],
+   ['SK', '서버 커널', 'OS 안의 TCP', true], ['SA', '서버 앱', '프로그램', false]].forEach(function (h) {
+    mk('text', { class: 'fa-who', x: X[h[0]], y: 24 }, svg, h[1]);
+    mk('text', { class: 'fa-side', x: X[h[0]], y: 42 }, svg, h[2]);
+    mk('line', { class: 'fa-life' + (h[3] ? ' kern' : ''), x1: X[h[0]], y1: h[3] ? 90 : 52, x2: X[h[0]], y2: H - 10 }, svg);
+  });
+
+  // 커널 상태 칩
+  function chip(x) {
+    var g = mk('g', {}, svg);
+    var rect = mk('rect', { class: 'fa-chip', x: x - 72, y: 54, width: 144, height: 28, rx: 14 }, g);
+    var tx = mk('text', { class: 'fa-chiptext', x: x, y: 73 }, g, '');
+    return { rect: rect, text: tx };
+  }
+  var cChip = chip(X.CK), sChip = chip(X.SK);
+
+  function drawStep(st, y) {
+    var g = mk('g', { class: 'fa-pk' }, svg);
+    (st.a || []).forEach(function (a) {
+      var x1 = X[a.f], x2 = X[a.t];
+      var kind = a.kind || 'pkt';
+      var cls = kind === 'pkt' ? 'ok' : kind;
+      var endX = kind === 'lost' ? x1 + (x2 - x1) * 0.5 : x2;
+      mk('line', { class: 'fa-arrow fa-' + cls, x1: x1, y1: y, x2: endX, y2: y,
+        'marker-end': 'url(#fa-ar-' + cls + ')' }, g);
+      mk('text', { class: 'fa-label fa-' + cls, x: (x1 + x2) / 2, y: y - 9 }, g, a.label);
+      if (kind === 'lost') mk('text', { class: 'fa-x', x: endX + 22, y: y + 5 }, g, '✗ 유실');
+    });
+    if (st.note) {
+      var bs = st.note.boxes, total = 0, k;
+      for (k = 0; k < bs.length; k++) total += bs[k][0] + (k ? 6 : 0);
+      var bx = X[st.note.at] - total / 2;
+      for (k = 0; k < bs.length; k++) {
+        mk('rect', { class: 'fa-box ' + bs[k][2], x: bx, y: y - 14, width: bs[k][0], height: 28, rx: 6 }, g);
+        mk('text', { class: 'fa-boxtext', x: bx + bs[k][0] / 2, y: y + 5 }, g, bs[k][1]);
+        bx += bs[k][0] + 6;
+      }
+    }
+    return g;
+  }
+
+  var groups = [];
+  for (i = 0; i < STEPS.length; i++) {
+    groups.push(rowOf[i] < 0 ? null : drawStep(STEPS[i], TOP + rowOf[i] * PITCH));
+  }
+
+  var idx = 0, timer = null;
+  var head = document.querySelector('.fa-head');
+  var prev = document.getElementById('fa-prev');
+  var next = document.getElementById('fa-next');
+  var play = document.getElementById('fa-play');
+  var count = document.getElementById('fa-count');
+  var desc = document.getElementById('fa-desc');
+  var speed = document.getElementById('fa-speed');
+
+  function tone(st) {
+    if (st === 'ESTABLISHED') return 'st-ok';
+    if (st === 'CLOSED') return 'st-idle';
+    if (st === 'TIME-WAIT') return 'st-warn';
+    return 'st-mid';
+  }
+
+  // 현재 단계가 화면 밖(아래쪽)으로 나가면 스크롤해서 따라간다
+  function follow() {
+    var g = groups[idx];
+    if (!g) return;
+    var rc = g.getBoundingClientRect();
+    var top = head ? head.getBoundingClientRect().bottom : 0;
+    if (rc.bottom > window.innerHeight - 24 || rc.top < top + 8) {
+      window.scrollBy({ top: rc.top - (top + window.innerHeight) / 2, behavior: 'smooth' });
+    }
+  }
+
+  function show(n, scroll) {
+    idx = Math.max(0, Math.min(STEPS.length - 1, n));
+    for (var k = 0; k < groups.length; k++) {
+      if (!groups[k]) continue;
+      groups[k].setAttribute('class', 'fa-pk ' + (k < idx ? 'past' : k === idx ? 'now' : 'future'));
+    }
+    var st = STEPS[idx];
+    cChip.text.textContent = st.c;
+    sChip.text.textContent = st.s;
+    cChip.rect.setAttribute('class', 'fa-chip ' + tone(st.c));
+    sChip.rect.setAttribute('class', 'fa-chip ' + tone(st.s));
+    count.textContent = (idx + 1) + ' / ' + STEPS.length;
+    desc.innerHTML = st.t;
+    prev.disabled = idx === 0;
+    next.disabled = idx === STEPS.length - 1;
+    if (scroll) follow();
+  }
+
+  function stop() {
+    if (timer) { clearInterval(timer); timer = null; }
+    play.textContent = '▶ 재생';
+  }
+  function tick() {
+    if (idx >= STEPS.length - 1) { stop(); return; }
+    show(idx + 1, true);
+  }
+  function start() {
+    if (idx === STEPS.length - 1) show(0, true);
+    play.textContent = '❙❙ 멈춤';
+    timer = setInterval(tick, parseInt(speed.value, 10));
+  }
+  speed.addEventListener('change', function () {
+    if (timer) { clearInterval(timer); timer = setInterval(tick, parseInt(speed.value, 10)); }
+  });
+
+  prev.addEventListener('click', function () { stop(); show(idx - 1, true); });
+  next.addEventListener('click', function () { stop(); show(idx + 1, true); });
+  play.addEventListener('click', function () { timer ? stop() : start(); });
+  show(0);
+})();
+</script>
+
+<h2 id="handshake">연결 맺기 — 3-way handshake</h2>
+
+<p>연결을 시작할 때 <strong>세 번의 패킷</strong>을 주고받아 양쪽이 서로 준비됐음을 확인한다.</p>
+
+<div class="seq-wrap">
+  <p class="caption">▶ 메시지가 차례로 나타납니다</p>
+  <button class="replay" data-target="seq-handshake">다시 보기</button>
+  <svg class="seq" id="seq-handshake" role="img" aria-label="TCP 3-way handshake"></svg>
+</div>
+
+<div class="analogy">
+전화 통화 시작이다. "여보세요?"(SYN) → "네 들려요, 그쪽은요?"(SYN+ACK) → "네 잘 들려요"(ACK).
+서로 들리는 걸 확인해야 대화를 시작한다.
+</div>
+
+<ul>
+  <li>양쪽이 각자의 <strong>시작 시퀀스 번호</strong>(x, y)를 교환해 이후 바이트 순서의 기준점을 맞춘다.</li>
+  <li>이 3단계가 끝나야 비로소 데이터를 보낼 수 있다 → <strong>연결 설정 비용</strong>(첫 통신에 1 RTT 추가).</li>
+</ul>
+
+<h2 id="data-transfer">데이터 주고받기 — 시퀀스 번호와 ACK</h2>
+
+<ul>
+  <li><strong>시퀀스 번호(Seq)</strong>: 보낸 바이트마다 번호를 매겨 수신측이 순서대로 재조립한다.</li>
+  <li><strong>ACK 번호</strong>: "여기까지 받았다"는 <strong>누적 확인</strong>. ACK=101이면 "100번까지 다 받았고 다음은 101"이다.</li>
+  <li><strong>재전송</strong>: 일정 시간(RTO) 안에 ACK가 안 오면 같은 데이터를 다시 보낸다. 표준(RFC)은 이 원칙을 요구하고, 시점과 횟수는 OS 구현마다 다르다(아래 "구현 재량" 참고). 이것이 신뢰성의 핵심이다.</li>
+</ul>
+
+<div class="seq-wrap">
+  <p class="caption">▶ 정상 전달 → 유실 → 재전송</p>
+  <button class="replay" data-target="seq-data">다시 보기</button>
+  <svg class="seq" id="seq-data" role="img" aria-label="TCP 데이터 전송과 재전송"></svg>
+</div>
+
+<h3 id="s-4">Ack 번호 = "다음에 받을 번호" = Seq + Len</h3>
+
+<p>ACK 번호는 영수증이 아니라 <strong>다음 주문서</strong>로 읽으면 쉽다. "여기까지 받았으니 <strong>다음은 이 번호부터 주세요</strong>"라는 뜻이다. 그래서 값은 <strong>받은 데이터의 시작번호(Seq) + 길이(Len)</strong>가 된다.</p>
+
+<div class="analogy">
+책을 373번부터 108장(373~480) 받았으면 "481번부터 주세요"라고 외친다. 이 481이 ack 번호이고, <code>373 + 108 = 481</code>이다.
+</div>
+
+<p>정상 구간에선 <strong>"내가 보낸 Seq+Len = 상대가 답하는 Ack"</strong>가 사슬처럼 맞물린다. 이 사슬이 끊기는 지점이 곧 유실 지점이다.</p>
+
+<table>
+  <thead>
+    <tr><th>보낸 패킷</th><th>Seq + Len</th><th>다음 번호</th><th>상대 Ack</th><th>정상?</th></tr>
+  </thead>
+  <tbody>
+    <tr><td>No30</td><td>49 + 108</td><td>157</td><td>157</td><td><span class="tag-ok">정상</span></td></tr>
+    <tr><td>No32</td><td>157 + 108</td><td>265</td><td>265</td><td><span class="tag-ok">정상</span></td></tr>
+    <tr><td>No34</td><td>265 + 108</td><td>373</td><td>373</td><td><span class="tag-ok">정상</span></td></tr>
+    <tr class="bad"><td>No36</td><td>373 + 108</td><td><strong>481</strong></td><td>(안 옴)</td><td><span class="tag-no">유실</span></td></tr>
+  </tbody>
+</table>
+
+<p>481은 지어낸 숫자가 아니라 <code>373 + 108</code>, <strong>상대가 정상으로 받았다면 확인 응답에 실려 와야 할 다음 번호</strong>다. 그 번호가 끝내 안 오면 상대가 373~480을 못 받았을 가능성이 크다. 단, 지연 ACK 같은 구현 차이로 응답이 늦게 올 수 있으니 "언제까지 와야 한다"는 시간 기준은 구현에 따라 다르다.</p>
+
+<h3 id="s-5">예외 — SYN과 FIN은 Len=0이어도 1칸 먹는다</h3>
+
+<table>
+  <thead>
+    <tr><th>패킷 종류</th><th>다음 Ack</th></tr>
+  </thead>
+  <tbody>
+    <tr><td>일반 데이터</td><td>Seq + Len</td></tr>
+    <tr><td><strong>SYN / FIN</strong></td><td>Seq + <strong>1</strong> (Len 0이어도)</td></tr>
+  </tbody>
+</table>
+
+<div class="analogy">
+전화의 "여보세요"는 내용은 없지만 한 마디로 친다. SYN/FIN이 그 "여보세요"다. 데이터는 0인데 번호는 한 칸 먹는다.
+그래서 3-way handshake에서 SYN(Seq=0)을 받은 쪽이 <code>Ack=1</code>을 찍는다 (<code>0 + 1</code>). 이 예외만 빼면 나머지는 전부 <code>Seq + Len = 다음 Ack</code> 그대로다.
+</div>
+
+<h2 id="ack-deep">ACK 깊이 읽기 — piggyback과 두 층위</h2>
+
+<p>실무 로그를 보면 순수 <code>[ACK]</code>보다 <strong><code>[PSH,ACK]</code>가 훨씬 많다.</strong> 왜 그런지, 그리고 'ACK'라는 말이 왜 헷갈리는지를 정리한다.
+(검증 예시 패킷 — <code>No35 npro3 → BMS [PSH,ACK] Seq=251 Ack=373 Len=53</code>)</p>
+
+<h3 id="s-6"><code>[PSH,ACK]</code> 한 줄에는 두 주체가 들어있다</h3>
+
+<p>이 한 줄은 <strong>서로 다른 두 가지</strong>가 합쳐진 것이다.</p>
+
+<table>
+  <thead>
+    <tr><th>구성</th><th>필드</th><th>만든 주체</th><th>의미</th></tr>
+  </thead>
+  <tbody>
+    <tr><td><code>[PSH]</code> + <code>Len=53</code></td><td>데이터 53바이트</td><td><strong>앱</strong></td><td>애플리케이션이 쓴 응답 메시지 (예: BEGIN ACK)</td></tr>
+    <tr><td><code>[ACK]</code> + <code>Ack=373</code></td><td>ack 번호</td><td><strong>커널</strong></td><td>"373 직전까지 받았다"는 수신 도장</td></tr>
+  </tbody>
+</table>
+
+<p>즉 <strong>커널 ACK가 없는 게 아니라</strong>, 그 <code>[PSH,ACK]</code> 라인 속에 <code>Ack=373</code>으로 <strong>박혀 있는</strong> 것이다.</p>
+
+<p>여기서 'ACK'라는 단어가 두 번 나와 헷갈리는데, <strong>둘은 완전히 다른 층위</strong>다.</p>
+
+<table>
+  <thead>
+    <tr><th>'ACK'로 불리는 것</th><th>정체</th><th>층위</th></tr>
+  </thead>
+  <tbody>
+    <tr><td><strong>BEGIN ACK</strong> (데이터)</td><td>앱이 만든 업무 응답. 이름에 ACK가 붙었을 뿐</td><td>애플리케이션</td></tr>
+    <tr><td><strong>Ack=373</strong> (헤더 필드)</td><td>TCP의 받음 확인 번호</td><td>TCP(전송)</td></tr>
+  </tbody>
+</table>
+
+<h3 id="s-7">piggyback — ACK가 데이터에 업혀 간다</h3>
+
+<p>커널은 데이터를 받으면 ACK를 보내야 하는데, <strong>마침 앱도 보낼 데이터가 있으면 둘을 한 패킷에 합쳐</strong> 보낸다. 이것이 <strong>piggyback(업혀가기)</strong>이다.</p>
+
+<div class="analogy">
+택배 기사가 <strong>물건을 배달하러 가는 김에</strong> "어제 보내주신 것 잘 받았습니다" 수령증도 같이 전한다.
+수령증만 전하러 빈손으로 한 번 더 오지 않고, 가는 길에 묻어 봉투 하나를 아끼는 것이다.
+</div>
+
+<table>
+  <thead>
+    <tr><th>상황</th><th>나가는 패킷</th></tr>
+  </thead>
+  <tbody>
+    <tr><td>앱이 보낼 응답이 <strong>있음</strong></td><td>커널 ACK가 데이터에 업힘 → <strong><code>[PSH,ACK]</code> 한 줄</strong></td></tr>
+    <tr><td>앱이 보낼 응답이 <strong>없음</strong></td><td>커널 ACK 단독 → <strong><code>[ACK]</code> Len=0</strong></td></tr>
+  </tbody>
+</table>
+
+<p>그래서 앱이 바로바로 응답하는 정상 구간엔 <code>[PSH,ACK]</code>만 보이고, 순수 <code>[ACK]</code>는 앱이 보낼 게 없을 때(인증 대기 등)만 드물게 나온다.</p>
+
+<h3 id="s-8">ack 번호는 커널이 책임진다</h3>
+
+<p>핵심은 <strong>ack 번호를 찍는 주체가 앱이 아니라 커널</strong>이라는 점이다. 앱이 응답을 못/안 보내도 커널이 순수 <code>[ACK]</code>로라도 보낸다.</p>
+<ul>
+  <li>앱 응답 있음 → <code>[PSH,ACK]</code>에 업혀 감</li>
+  <li>앱 응답 없음 → 순수 <code>[ACK]</code>로 단독</li>
+  <li><strong>어느 쪽이든 ack 번호는 커널이 채워서 보낸다</strong>. 다만 언제 보낼지(즉시인지, 모았다 보낼지)는 구현마다 다르다</li>
+</ul>
+
+<p>따라서 "상대가 받았나"를 검증할 땐 <strong>패킷 형태(<code>[PSH,ACK]</code>냐 <code>[ACK]</code>냐)는 무시하고, ack 숫자가 기대값까지 올라왔는지만</strong> 보면 된다.</p>
+
+<h3 id="s-9">ACK가 안 와도 "무조건 못 받음"은 아니다</h3>
+
+<p>ack 번호가 안 보인다고 바로 유실로 단정하면 안 된다. <strong>두 가지 가능성</strong>이 있고, 송신측은 이를 구분하지 못한다.</p>
+
+<table>
+  <thead>
+    <tr><th>시나리오</th><th>실제</th></tr>
+  </thead>
+  <tbody>
+    <tr><td>① 진짜 못 받음</td><td>보낸 데이터가 가는 길에 유실</td></tr>
+    <tr><td>② <strong>ACK만 유실</strong></td><td>상대는 받아서 ACK를 보냈는데 <strong>돌아오는 ACK가 유실</strong></td></tr>
+  </tbody>
+</table>
+
+<p>그래서 TCP는 일단 <strong>재전송(RTO 초과 시 재송신)</strong>으로 메운다. 재전송을 몇 번 하고 언제 포기할지는 구현이 정하며, 포기하면 앱에 에러(예: Linux의 <code>ETIMEDOUT</code>)를 올린다. ack 번호가 <strong>끝내</strong> 기대값까지 안 올라올 때 전달 실패로 본다.</p>
+
+<h4>표준이 정하는 것 / 구현이 정하는 것</h4>
+
+<table>
+  <thead>
+    <tr><th>구분</th><th>내용</th><th>근거·예시</th></tr>
+  </thead>
+  <tbody>
+    <tr><td><strong>표준(RFC)</strong></td><td>타임아웃 시 재전송해야 함, RTO 계산 기본 방식, 중복 ACK 3번이면 빠른 재전송</td><td>RFC 9293, RFC 6298, RFC 5681</td></tr>
+    <tr><td><strong>구현 재량</strong></td><td>초기 RTO·최소 RTO, 백오프 간격, 재시도 횟수와 포기 시점, delayed ACK, SACK 사용, 혼잡 제어 알고리즘</td><td>Linux는 최소 RTO 200ms, <code>tcp_retries2</code> 기본 15회 (수 분 ~ 십여 분)</td></tr>
+    <tr><td><strong>애플리케이션</strong></td><td>연결이 끊긴 뒤 재연결하거나 요청을 다시 보낼지</td><td>TCP 재전송과 별개의 층위</td></tr>
+  </tbody>
+</table>
+
+<p class="note">RFC 9293은 클라이언트와 서버를 구분하지 않고 <strong>연결의 양쪽 엔드포인트 모두</strong>에 적용되는 표준이다. 클라이언트와 서버의 차이는 연결을 여는 방식(능동 열기 SYN-SENT / 수동 열기 LISTEN)뿐이다. 재전송 원칙은 데이터를 보내는 쪽이면 누구든 지켜야 하고, 실제 동작은 각 호스트의 OS 커널이 구현한다. 소켓 API(<code>connect</code>, <code>listen</code>, <code>accept</code>)는 RFC 9293 범위 밖이다.</p>
+
+<h3 id="s-10">TCP ACK가 와도 "앱이 처리한" 건 아니다</h3>
+
+<p>위 ack 번호(커널 도장)는 <strong>데이터가 상대 커널까지 도착</strong>했다는 것만 보장한다. 그 데이터를 상대 <strong>애플리케이션이 읽고 처리했는지</strong>는 보장하지 않는다. 커널 버퍼에 쌓였을 뿐, 앱이 안 읽었거나 읽다 죽었을 수도 있다.</p>
+
+<table>
+  <thead>
+    <tr><th>신호</th><th>보장하는 것</th><th>보장 못 하는 것</th></tr>
+  </thead>
+  <tbody>
+    <tr><td><strong>TCP ack 번호</strong></td><td>상대 <strong>커널</strong>까지 도착</td><td>앱이 읽음·처리함</td></tr>
+    <tr><td><strong>앱 레벨 응답</strong></td><td>앱이 받아 <strong>처리</strong>함</td><td>—</td></tr>
+  </tbody>
+</table>
+
+<p>그래서 "상대가 정말 처리했나"는 <strong>애플리케이션 레벨 응답</strong>으로 확인해야 한다. SMPP의 <code>submit_sm</code>(발송) → <code>submit_sm_resp</code>(접수 응답)가 그 예이고, 위 로그의 BEGIN ACK 데이터도 바로 이 앱 레벨 응답이다.
+<strong>TCP ack는 "네트워크가 배달함", 앱 응답은 "상대 앱이 접수함"</strong> — 층위가 다르다.</p>
+
+<h2 id="flow-congestion">흐름 제어와 혼잡 제어</h2>
+
+<h3 id="s-11">흐름 제어 (Flow Control) — 받는 쪽 배려</h3>
+
+<p>수신측이 처리 못 할 만큼 빨리 보내면 데이터가 버려진다. 그래서 수신측은 <strong>"내 버퍼에 이만큼 여유 있다"(수신 윈도우, rwnd)</strong>를 매 ACK에 실어 알리고, 송신측은 그만큼만 보낸다.</p>
+
+<div class="analogy">
+물을 따라주는 사람이 컵 크기를 계속 알려주고, 따르는 사람은 넘치지 않게 그만큼만 붓는 것이다.
+이 "한 번에 보낼 수 있는 양"을 계속 밀어 가며 조절하는 방식을 <strong>슬라이딩 윈도우</strong>라 한다.
+</div>
+
+<h3 id="s-12">혼잡 제어 (Congestion Control) — 네트워크 배려</h3>
+
+<p>흐름 제어가 <em>상대</em>를 배려하는 거라면, 혼잡 제어는 <em>네트워크 전체</em>를 배려한다. 길이 막히면 속도를 줄인다.</p>
+<ul>
+  <li><strong>느린 시작(Slow Start)</strong>: 처음엔 조금씩 보내다 점점 늘린다 (혼잡 윈도우 cwnd를 키움).</li>
+  <li><strong>혼잡 회피·AIMD</strong>: 유실(혼잡 신호)이 감지되면 전송량을 확 줄이고, 괜찮으면 천천히 늘린다.</li>
+  <li>1980년대 인터넷이 혼잡으로 마비된 뒤 Van Jacobson이 도입해, 모두가 양보하며 공존하게 만든 장치다.</li>
+</ul>
+
+<h2 id="close">연결 끊기 — 4-way handshake와 RST</h2>
+
+<h3 id="s-13">정상 종료 — FIN이 양방향으로 두 번</h3>
+
+<div class="seq-wrap">
+  <p class="caption">▶ 양쪽 방향을 각각 닫는 4단계</p>
+  <button class="replay" data-target="seq-close">다시 보기</button>
+  <svg class="seq" id="seq-close" role="img" aria-label="TCP 4-way handshake 종료"></svg>
+</div>
+
+<ul>
+  <li>양방향 연결이라 <strong>각 방향을 따로 닫아야</strong> 해서 FIN이 두 번 오간다. 그래서 4-way다.</li>
+  <li><strong>TIME_WAIT</strong>: 먼저 끊은 쪽(능동 종료)은 잠시(보통 2×MSL) 대기한다. 뒤늦게 도착하는 패킷이 다음 연결을 오염시키지 않도록 하는 안전장치다.</li>
+</ul>
+
+<div class="callout">
+⚠️ <strong>백엔드 주의:</strong> 짧은 연결을 <strong>대량으로</strong> 맺고 끊으면 능동 종료 측에 TIME_WAIT 소켓이 수만 개 쌓여 <strong>로컬 포트가 고갈</strong>된다.
+그래서 SMPP·DB 연동처럼 반복 통신은 연결을 <strong>재사용(keep-alive·커넥션 풀)</strong>하는 게 정석이다.
+</div>
+
+<h3 id="s-14">비정상 종료 — RST</h3>
+
+<p>정상 절차(FIN)를 건너뛰고 <strong>즉시 강제로 끊는</strong> 신호가 RST다.</p>
+<ul>
+  <li>닫힌 포트로 패킷이 옴, 이미 죽은 연결에 데이터가 옴, 앱이 강제 close 등이 원인이다.</li>
+  <li>tcpdump에 <code>[R.]</code>이 <strong>반복·대량</strong>으로 보이면 연동 불안정 신호다. 직전 패킷과 앱 로그를 함께 봐야 한다.</li>
+</ul>
+
+<h2 id="summary">정리</h2>
+
+<ul>
+  <li><strong>TCP</strong> = 연결을 먼저 맺고 <strong>신뢰성·순서·흐름·혼잡</strong>을 보장하는 전송 계층 프로토콜</li>
+  <li>IP(주소·경로) 위에 신뢰성을 얹어 <strong>TCP/IP</strong>를 완성</li>
+  <li><strong>제어 플래그</strong>(SYN·ACK·PSH·FIN·RST)로 연결을 관리 — tcpdump에서 보던 그 신호들</li>
+  <li>생애주기: <strong>3-way handshake(맺기) → seq/ACK(주고받기) → 4-way(끊기)</strong>, <code>RST</code>은 비정상</li>
+  <li>신뢰성 = <strong>ACK + 재전송</strong>, 안정성 = <strong>흐름 제어(rwnd) + 혼잡 제어(cwnd)</strong></li>
+  <li><strong>MSS</strong> = 연결을 맺을 때 각 호스트의 OS가 <strong>MTU − 헤더</strong>로 계산해 알리고, 양쪽 중 작은 값으로 조각을 자른다</li>
+  <li>백엔드 핵심: <strong>TIME_WAIT·연결 재사용(풀)·소켓</strong></li>
+</ul>
+
+<h2 id="related" class="related-h">관련 문서</h2>
+<ul class="related">
+  <li><a href="../../../../Linux/네트워크/tcpdump.md">tcpdump</a> — TCP 플래그·핸드셰이크를 패킷으로 직접 관찰</li>
+  <li><a href="../IP.html">IP</a> — TCP가 그 위에 신뢰성을 얹는 네트워크 계층 프로토콜 (TCP/IP), MSS의 바탕이 되는 MTU와 단편화</li>
+  <li><a href="../../네트워크-모델/TCP-IP-Model.md">TCP-IP-Model</a> — TCP가 속한 4계층 모델</li>
+  <li><a href="../../port-vs-socket.html">port-vs-socket</a> — TCP 연결을 식별하는 포트·소켓</li>
+  <li><a href="TCP-바이트-스트림.html">TCP 바이트 스트림</a> — 메시지 경계가 없는 스트림과 프레이밍</li>
+  <li><a href="../SMTP.md">SMTP</a> / <a href="../gRPC.md">gRPC</a> — TCP 위에서 동작하는 상위 프로토콜</li>
+  <li><a href="../../이동통신/SMS-기술규격.md">SMS 기술 규격</a> — SMPP가 TCP 세션 위에서 문자를 발송하는 구조</li>
+</ul>
+
+<h2 id="refs">출처</h2>
+<ul class="refs">
+  <li><a href="https://www.rfc-editor.org/rfc/rfc9293">RFC 9293 — Transmission Control Protocol (2022)</a></li>
+  <li>Cerf, Kahn, "A Protocol for Packet Network Intercommunication" (1974)</li>
+</ul>
+
+</main>
+
+<script>
+(function () {
+  var NS = 'http://www.w3.org/2000/svg';
+
+  function make(tag, attrs, parent, text) {
+    var e = document.createElementNS(NS, tag);
+    for (var k in attrs) e.setAttribute(k, attrs[k]);
+    if (text != null) e.textContent = text;
+    parent.appendChild(e);
+    return e;
+  }
+
+  // 시퀀스 다이어그램 렌더러
+  // svg: 대상 svg, left/right: 양쪽 참가자 이름, rows: [{from:'L'|'R', text, lost, tail}]
+  function render(svg, left, right, rows, tailText) {
+    while (svg.firstChild) svg.removeChild(svg.firstChild);
+    var W = 760, LX = 150, RX = 610, top = 64, rowH = 58;
+    var H = top + rows.length * rowH + 56;
+    svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
+
+    // 화살표 머리
+    var defs = make('defs', {}, svg);
+    var marker = make('marker', { id: 'arr-' + svg.id, viewBox: '0 0 10 10', refX: '9', refY: '5',
+      markerWidth: '7', markerHeight: '7', orient: 'auto-start-reverse' }, defs);
+    make('path', { d: 'M0,0 L10,5 L0,10 z', fill: '#59636e' }, marker);
+
+    // 참가자 헤더
+    [[LX, left], [RX, right]].forEach(function (p) {
+      var g = make('g', { class: 'head' }, svg);
+      make('rect', { x: p[0] - 80, y: 14, width: 160, height: 36 }, g);
+      make('text', { x: p[0], y: 38 }, g, p[1]);
+      make('line', { class: 'life', x1: p[0], y1: 50, x2: p[0], y2: H - 14 }, svg);
+    });
+
+    rows.forEach(function (r, i) {
+      var y = top + i * rowH;
+      var delay = (i * 0.7) + 's';
+      var x1 = r.from === 'L' ? LX : RX;
+      var x2 = r.from === 'L' ? RX : LX;
+      var g = make('g', { class: 'msg', style: 'animation-delay:' + delay }, svg);
+      make('line', {
+        class: 'arrow' + (r.lost ? ' lost' : ''),
+        x1: x1, y1: y, x2: x2, y2: y,
+        'marker-end': 'url(#arr-' + svg.id + ')'
+      }, g);
+      var mid = (LX + RX) / 2;
+      make('text', {
+        class: 'label' + (r.lost ? ' lost' : ''),
+        x: mid, y: y - 10, 'text-anchor': 'middle'
+      }, g, r.text);
+    });
+
+    if (tailText) {
+      var ty = top + rows.length * rowH - 12;
+      var tg = make('g', { class: 'tailmark', style: 'animation-delay:' + (rows.length * 0.7 + 0.4) + 's' }, svg);
+      make('text', { class: 'tail done', x: 380, y: ty + 18, 'text-anchor': 'middle' }, tg, tailText);
+    }
+  }
+
+  var DATA = {
+    'seq-handshake': {
+      left: '클라이언트', right: '서버', tail: 'ESTABLISHED (연결 수립)',
+      rows: [
+        { from: 'L', text: 'SYN (seq=x) · 연결하자' },
+        { from: 'R', text: 'SYN+ACK (seq=y, ack=x+1) · 좋아, 나도 준비' },
+        { from: 'L', text: 'ACK (ack=y+1) · 확인, 시작하자' }
+      ]
+    },
+    'seq-data': {
+      left: '송신', right: '수신', tail: '마지막 ACK=201 → 전부 전달 완료',
+      rows: [
+        { from: 'L', text: 'PSH seq=1, 100바이트' },
+        { from: 'R', text: 'ACK=101 · 100까지 잘 받음' },
+        { from: 'L', text: 'PSH seq=101, 100바이트', lost: true },
+        { from: 'L', text: '(타임아웃) seq=101 재전송' },
+        { from: 'R', text: 'ACK=201' }
+      ]
+    },
+    'seq-close': {
+      left: '종료 요청 측', right: '상대', tail: 'TIME_WAIT 후 완전 종료',
+      rows: [
+        { from: 'L', text: 'FIN · 나는 보낼 거 끝' },
+        { from: 'R', text: 'ACK · 알았어' },
+        { from: 'R', text: 'FIN · 나도 끝' },
+        { from: 'L', text: 'ACK · 잘 가' }
+      ]
+    }
+  };
+
+  function draw(id) {
+    var d = DATA[id];
+    var svg = document.getElementById(id);
+    render(svg, d.left, d.right, d.rows, d.tail);
+  }
+
+  var ids = Object.keys(DATA);
+  for (var i = 0; i < ids.length; i++) draw(ids[i]);
+
+  // 다시 보기: 같은 SVG를 다시 그려 애니메이션을 재생
+  var buttons = document.querySelectorAll('.replay');
+  for (var j = 0; j < buttons.length; j++) {
+    buttons[j].addEventListener('click', function (e) {
+      draw(e.currentTarget.getAttribute('data-target'));
+    });
+  }
+})();
+</script>
+</body>
+</html>

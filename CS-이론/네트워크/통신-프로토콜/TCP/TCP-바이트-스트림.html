@@ -1,0 +1,656 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>TCP 바이트 스트림 — 메시지 경계가 없는 물줄기</title>
+<style>
+  :root {
+    --bg: #fafaf7;
+    --card: #ffffff;
+    --text: #1f2328;
+    --muted: #59636e;
+    --line: #d8dee4;
+    --accent: #0969da;
+    --accent-soft: #ddf4ff;
+    --warn: #cf222e;
+    --warn-soft: #ffebe9;
+    --ok: #1a7f37;
+    --ok-soft: #dafbe1;
+    --code-bg: #f6f8fa;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif;
+    line-height: 1.75;
+    font-size: 16px;
+  }
+  main {
+    max-width: 860px;
+    margin: 0 auto;
+    padding: 48px 24px 96px;
+  }
+  h1 {
+    font-size: 2rem;
+    margin: 0 0 8px;
+    line-height: 1.3;
+  }
+  h2 {
+    font-size: 1.4rem;
+    margin: 56px 0 16px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--line);
+  }
+  h3 {
+    font-size: 1.12rem;
+    margin: 32px 0 12px;
+  }
+  p { margin: 12px 0; }
+  .meta {
+    color: var(--muted);
+    font-size: 0.92rem;
+    margin-bottom: 32px;
+  }
+  .lead {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-left: 4px solid var(--accent);
+    border-radius: 10px;
+    padding: 18px 22px;
+    margin: 20px 0;
+  }
+  .analogy {
+    background: var(--accent-soft);
+    border-radius: 10px;
+    padding: 14px 18px;
+    margin: 16px 0;
+    color: #0a3069;
+  }
+  .analogy::before {
+    content: "비유";
+    display: inline-block;
+    font-weight: 700;
+    background: var(--accent);
+    color: #fff;
+    border-radius: 4px;
+    padding: 0 8px;
+    margin-right: 10px;
+    font-size: 0.85rem;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 16px 0;
+    background: var(--card);
+    border-radius: 10px;
+    overflow: hidden;
+    font-size: 0.95rem;
+  }
+  th, td {
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--line);
+    text-align: left;
+    vertical-align: top;
+  }
+  th {
+    background: #f0f3f6;
+    font-weight: 650;
+  }
+  tr:last-child td { border-bottom: none; }
+  code {
+    font-family: "SF Mono", Menlo, Consolas, monospace;
+    font-size: 0.9em;
+    background: var(--code-bg);
+    padding: 2px 6px;
+    border-radius: 4px;
+  }
+  pre {
+    background: #151b23;
+    color: #e6edf3;
+    padding: 18px 20px;
+    border-radius: 10px;
+    overflow-x: auto;
+    font-size: 0.88rem;
+    line-height: 1.6;
+    margin: 16px 0;
+  }
+  pre code {
+    background: none;
+    padding: 0;
+    color: inherit;
+  }
+  .tag-ok, .tag-no {
+    display: inline-block;
+    border-radius: 999px;
+    padding: 2px 10px;
+    font-size: 0.85rem;
+    font-weight: 600;
+  }
+  .tag-ok { background: var(--ok-soft); color: var(--ok); }
+  .tag-no { background: var(--warn-soft); color: var(--warn); }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 20px 22px;
+    margin: 20px 0;
+  }
+  .warn-box {
+    background: var(--warn-soft);
+    border-radius: 10px;
+    padding: 14px 18px;
+    margin: 16px 0;
+  }
+
+  /* ---------- 흐름 애니메이션 ---------- */
+  .flow-wrap {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 20px 16px 12px;
+    margin: 20px 0;
+  }
+  .flow-wrap .caption {
+    color: var(--muted);
+    font-size: 0.88rem;
+    margin: 0 0 6px 6px;
+  }
+  svg.flow { width: 100%; height: auto; display: block; }
+  svg.flow .stage rect {
+    fill: #f6f8fa;
+    stroke: #afb8c1;
+    stroke-width: 1.5;
+    rx: 10;
+  }
+  svg.flow .stage text {
+    font-size: 14px;
+    fill: var(--text);
+    text-anchor: middle;
+  }
+  svg.flow .stage .sub {
+    font-size: 12px;
+    fill: var(--muted);
+  }
+  svg.flow .rail {
+    stroke: #d0d7de;
+    stroke-width: 3;
+    stroke-dasharray: 6 6;
+  }
+  svg.flow .chunk {
+    fill: var(--accent);
+  }
+  svg.flow .chunk.b { fill: #8250df; }
+  svg.flow .chunk.c { fill: #bf3989; }
+
+  /* ---------- 쪼개짐 데모 ---------- */
+  .split-demo {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 20px 22px;
+    margin: 20px 0;
+  }
+  .bar-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin: 10px 0;
+  }
+  .bar-label {
+    width: 120px;
+    font-size: 0.9rem;
+    color: var(--muted);
+    flex-shrink: 0;
+  }
+  .bar {
+    display: flex;
+    flex: 1;
+    height: 36px;
+    border-radius: 8px;
+    overflow: hidden;
+    border: 1px solid var(--line);
+  }
+  .bar div {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.82rem;
+    color: #fff;
+    border-right: 2px solid #fff;
+    white-space: nowrap;
+    overflow: hidden;
+  }
+  .bar div:last-child { border-right: none; }
+  .bar .m1 { background: #0969da; }
+  .bar .m2 { background: #8250df; }
+  .bar .m3 { background: #bf3989; }
+  .bar .p1 { background: #0969da; }
+  .bar .p2 { background: #1a7f37; }
+  .bar .p3 { background: #9a6700; }
+  .bar .p4 { background: #bf3989; }
+  .split-note {
+    color: var(--muted);
+    font-size: 0.88rem;
+    margin-top: 8px;
+  }
+
+  /* ---------- 버튼 스텝 ---------- */
+  .stepper {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin: 12px 0;
+  }
+  .stepper button {
+    font: inherit;
+    font-size: 0.9rem;
+    padding: 6px 14px;
+    border-radius: 8px;
+    border: 1px solid var(--line);
+    background: #fff;
+    cursor: pointer;
+  }
+  .stepper button.on {
+    background: var(--accent);
+    color: #fff;
+    border-color: var(--accent);
+  }
+  .step-out {
+    background: var(--code-bg);
+    border-radius: 8px;
+    padding: 12px 16px;
+    font-family: "SF Mono", Menlo, Consolas, monospace;
+    font-size: 0.9rem;
+    min-height: 3.2em;
+  }
+
+  .related a {
+    color: var(--accent);
+    text-decoration: none;
+  }
+  .related a:hover { text-decoration: underline; }
+  .related li { margin: 6px 0; }
+
+  @media (prefers-reduced-motion: reduce) {
+    svg.flow animateMotion { display: none; }
+  }
+
+  /* ---------- 흐름 애니메이션 (단계형) ---------- */
+  .flow-wrap { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 20px 16px 16px; margin: 20px 0; }
+  .flow-wrap .caption { color: var(--muted); font-size: 0.88rem; margin: 0 0 6px 6px; }
+  svg.flow { width: 100%; height: auto; display: block; }
+  svg.flow .col { fill: #f6f8fa; stroke: var(--line); stroke-width: 1.5; }
+  svg.flow .colname { font-size: 14px; font-weight: 600; text-anchor: middle; fill: var(--text); }
+  svg.flow .colowner { font-size: 12px; text-anchor: middle; fill: var(--muted); }
+  svg.flow .rlabel { font-size: 13px; text-anchor: middle; fill: var(--muted); }
+  svg.flow .piece { transition: transform 0.6s ease, opacity 0.5s ease; }
+  svg.flow .piece rect { fill: #fff; stroke-width: 2; }
+  svg.flow .piece text { font-size: 18px; font-weight: 700; fill: var(--text); }
+  svg.flow .piece.b rect { stroke: #0969da; }
+  svg.flow .piece.b text { fill: #0969da; }
+  svg.flow .piece.p rect { stroke: #8250df; }
+  svg.flow .piece.p text { fill: #8250df; }
+  svg.flow .piece.mix rect { stroke: #59636e; }
+  svg.flow .tb { fill: #0969da; }
+  svg.flow .tp { fill: #8250df; }
+  .flow-ctrl { display: flex; align-items: center; gap: 12px; justify-content: center; margin-top: 8px; }
+  .flow-ctrl button { font: inherit; font-size: 0.9rem; padding: 6px 14px; border-radius: 8px; border: 1px solid var(--line); background: #fff; cursor: pointer; }
+  .flow-ctrl button:disabled { opacity: 0.4; cursor: default; }
+  .flow-ctrl span { font-size: 0.9rem; color: var(--muted); min-width: 4em; text-align: center; }
+  .flow-text { background: var(--code-bg); border-radius: 8px; padding: 12px 16px; margin: 12px 4px 0; font-size: 0.95rem; min-height: 3.4em; }
+  @media (prefers-reduced-motion: reduce) { svg.flow .piece { transition: none; } }
+</style>
+</head>
+<body>
+<main>
+
+<h1>TCP 바이트 스트림 — 메시지 경계가 없는 물줄기</h1>
+<div class="meta">최종 업데이트: 2026-11-17 | RFC 9293 기준</div>
+
+<h2>개념</h2>
+
+<div class="lead">
+TCP는 애플리케이션이 보낸 데이터를 <strong>메시지 단위로 기억하지 않는다.</strong>
+송신 측이 쓴 바이트를 <strong>끊김 없는 한 줄기 흐름(바이트 스트림)</strong>으로 취급하고,
+수신 측은 그 흐름을 <strong>몇 바이트씩 잘라서 읽을 뿐</strong>이다.
+"여기까지가 한 메시지"라는 정보는 TCP 안에 없고, 이를 정하는 책임은 애플리케이션에 있다.
+</div>
+
+<div class="analogy">
+수도관의 물이다. 물을 두 번 나눠 부어도 파이프 안에서는 그냥 물이다.
+받는 쪽이 컵에 얼마씩 받을지는 컵 크기에 달렸지, 붓던 횟수에 달린 게 아니다.
+</div>
+
+<h2>보내기 1번이 받기 1번과 같지 않다</h2>
+
+<p>애플리케이션 입장에서 <code>send</code>와 <code>recv</code>는 1:1 짝이 아니다. 중간에 TCP가 데이터를 모으고, 쪼개고, 다시 붙이기 때문이다.</p>
+
+<table>
+  <thead>
+    <tr><th>경우</th><th>보낸 쪽 (<code>send</code>)</th><th>받는 쪽 (<code>recv</code> 호출 → 결과)</th><th>무슨 일이 일어났나</th></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>① 합쳐짐</td>
+      <td><code>send("hello")</code>, <code>send("world")</code></td>
+      <td><code>recv(1024)</code> → <code>"helloworld"</code></td>
+      <td>두 메시지가 한 번의 <code>recv</code>에 한꺼번에 들어옴</td>
+    </tr>
+    <tr>
+      <td>② 쪼개짐 + 경계 사라짐</td>
+      <td>위와 같음 (<code>"hello"</code>, <code>"world"</code>)</td>
+      <td><code>recv(3)</code> → <code>"hel"</code><br><code>recv(7)</code> → <code>"loworld"</code></td>
+      <td>첫 <code>recv</code>에서 <code>hello</code>가 잘리고, 두 번째에는 <code>hello</code>의 끝 <code>lo</code>와 <code>world</code>가 섞여 나옴</td>
+    </tr>
+    <tr>
+      <td>③ 쪼개짐</td>
+      <td>5KB(5120바이트) 데이터를 <code>send</code> 한 번에 전달</td>
+      <td><code>recv(1024)</code>을 여러 번 호출해야 전부 읽힘</td>
+      <td>한 번의 <code>send</code>가 여러 번의 <code>recv</code>로 나뉨</td>
+    </tr>
+    <tr>
+      <td>④ 합쳐짐</td>
+      <td><code>send("a")</code>를 100번</td>
+      <td><code>recv</code> 한 번에 100바이트가 올 수 있음</td>
+      <td>작은 쓰기들이 모여 한 번에 도착. Nagle 알고리즘이 모을 수 있음</td>
+    </tr>
+  </tbody>
+</table>
+
+<p class="note">핵심은 <code>recv</code> 한 번의 결과가 <code>send</code> 한 번과 같다고 보장되지 않는다는 점이다. ②처럼 <code>hello</code>와 <code>world</code>의 경계는 이미 사라졌으므로, 메시지를 나누려면 앞서 본 프레이밍이 필요하다.</p>
+
+<h3>데이터가 거치는 단계 — 누가 어디서 자르나</h3>
+
+<p>자르고 다시 붙이는 일은 <strong>앱이 아니라 양쪽 호스트의 OS 커널</strong>이 한다. 보내는 쪽 커널이 자르고, 받는 쪽 커널이 이어 붙인다. 아래에서 경계가 사라지는 지점을 눈여겨보면 된다.</p>
+
+<div class="analogy"><strong>커널</strong>은 OS의 핵심부로, 앱과 하드웨어(CPU, 메모리, 네트워크 카드) 사이에서 실제 일을 대신해 주는 부분이다. TCP 구현이 이 커널 안에 들어 있어서, 시퀀스 번호 매기기, 자르기, ACK, 재전송 타이머를 모두 커널이 한다. 앱은 <code>send</code>, <code>recv</code> 같은 시스템 콜로 부탁만 한다. 우체국에 소포를 맡기는 손님이 앱이고, 상자를 나누고 경로를 정하는 직원이 커널이다.</div>
+
+<div class="flow-wrap">
+  <p class="caption">▶ 단계 버튼으로 한 단계씩 넘겨 보세요</p>
+  <svg class="flow" viewBox="0 0 900 300" role="img" aria-label="TCP 데이터 흐름: 송신 버퍼에서 세그먼트로 잘리고, 네트워크에서 순서가 바뀌고, 수신 버퍼에서 다시 이어진 뒤 recv로 읽히는 과정">
+    <!-- 단계 영역 -->
+    <rect class="col" x="20" y="50" width="210" height="160" rx="10"/>
+    <rect class="col" x="250" y="50" width="180" height="160" rx="10"/>
+    <rect class="col" x="450" y="50" width="240" height="160" rx="10"/>
+    <rect class="col" x="690" y="50" width="200" height="160" rx="10"/>
+    <text class="colowner" x="125" y="22">보내는 쪽 커널</text>
+    <text class="colname" x="125" y="42">송신 버퍼</text>
+    <text class="colowner" x="340" y="22">보내는 쪽 커널</text>
+    <text class="colname" x="340" y="42">세그먼트 분할</text>
+    <text class="colowner" x="570" y="22">선로</text>
+    <text class="colname" x="570" y="42">네트워크</text>
+    <text class="colowner" x="790" y="22">받는 쪽 커널</text>
+    <text class="colname" x="790" y="42">수신 버퍼</text>
+
+    <!-- 데이터 조각 (위치는 스크립트가 단계별로 지정) -->
+    <g class="piece b" id="p-hello" style="opacity:0"><rect width="100" height="44"/><text x="50" y="29">hello</text></g>
+    <g class="piece p" id="p-world" style="opacity:0"><rect width="100" height="44"/><text x="50" y="29">world</text></g>
+    <g class="piece b" id="p-hell" style="opacity:0"><rect width="84" height="44"/><text x="42" y="29">hell</text></g>
+    <g class="piece mix" id="p-oworld" style="opacity:0"><rect width="130" height="44"/><text x="65" y="29"><tspan class="tb">o</tspan><tspan class="tp">world</tspan></text></g>
+    <g class="piece mix" id="p-merged" style="opacity:0"><rect width="180" height="44"/><text x="90" y="29"><tspan class="tb">hello</tspan><tspan class="tp">world</tspan></text></g>
+
+    <!-- recv 결과 -->
+    <g class="piece" id="p-lab1" style="opacity:0"><text class="rlabel" x="330" y="232">recv(3)</text></g>
+    <g class="piece" id="p-lab2" style="opacity:0"><text class="rlabel" x="480" y="232">recv(7)</text></g>
+    <g class="piece b out" id="p-out1" style="opacity:0"><rect width="60" height="40"/><text x="30" y="26">hel</text></g>
+    <g class="piece mix out" id="p-out2" style="opacity:0"><rect width="160" height="40"/><text x="80" y="26"><tspan class="tb">lo</tspan><tspan class="tp">world</tspan></text></g>
+  </svg>
+
+  <div class="flow-ctrl">
+    <button id="flow-prev" type="button">◀ 이전</button>
+    <span id="flow-count">1 / 5</span>
+    <button id="flow-next" type="button">다음 ▶</button>
+  </div>
+  <p class="flow-text" id="flow-text"></p>
+</div>
+
+<script>
+(function () {
+  // 각 단계에서 보일 조각과 위치 [x, y]
+  var STEPS = [
+    {
+      p: { hello: [40, 100], world: [40, 152] },
+      text: '보내는 쪽 <strong>앱</strong>이 <code>send</code>를 두 번 호출해 <code>"hello"</code>와 <code>"world"</code>를 커널에 넘겼습니다. 커널은 이 바이트를 송신 버퍼에 쌓아 둡니다. 앱이 하는 일은 여기까지입니다.'
+    },
+    {
+      p: { hell: [260, 100], oworld: [260, 152] },
+      text: '<strong>보내는 쪽 OS 커널</strong>이 송신 버퍼의 바이트를 MSS 이하 크기로 자르고, 조각마다 시퀀스 번호가 담긴 TCP 헤더를 붙입니다. 자르는 위치(<code>hell | oworld</code>)는 커널이 정하며, 앱이 <code>send</code>를 몇 번 호출했는지와 무관합니다.'
+    },
+    {
+      p: { hell: [470, 108], oworld: [565, 108] },
+      text: '조각들이 선로를 따라 이동합니다. 경로가 달라 뒤에 보낸 <code>oworld</code>가 먼저 도착할 수도 있습니다. 중간의 라우터는 조각을 다시 자르지 않습니다.'
+    },
+    {
+      p: { merged: [700, 108] },
+      text: '<strong>받는 쪽 OS 커널</strong>이 시퀀스 번호 순서대로 조각을 수신 버퍼에 다시 이어 붙입니다. 이제 경계 없는 <code>helloworld</code> 한 줄이 됩니다.'
+    },
+    {
+      p: { out1: [300, 240], out2: [400, 240], lab1: [0, 0], lab2: [0, 0] },
+      text: '받는 쪽 <strong>앱</strong>이 <code>recv(3)</code>과 <code>recv(7)</code>을 호출하면 <code>hel</code>과 <code>loworld</code>가 나옵니다. <code>loworld</code>에는 <code>hello</code>의 끝 <code>lo</code>와 <code>world</code>가 섞여 있어서 경계가 남아 있지 않습니다.'
+    }
+  ];
+
+  var idx = 0;
+  var pieces = document.querySelectorAll('svg.flow .piece');
+  var prev = document.getElementById('flow-prev');
+  var next = document.getElementById('flow-next');
+  var count = document.getElementById('flow-count');
+  var text = document.getElementById('flow-text');
+
+  function show(i) {
+    idx = Math.max(0, Math.min(STEPS.length - 1, i));
+    var st = STEPS[idx];
+    for (var k = 0; k < pieces.length; k++) {
+      var el = pieces[k];
+      var key = el.id.replace('p-', '');
+      var pos = st.p[key];
+      if (pos) {
+        el.style.transform = 'translate(' + pos[0] + 'px,' + pos[1] + 'px)';
+        el.style.opacity = '1';
+      } else {
+        el.style.opacity = '0';
+      }
+    }
+    count.textContent = (idx + 1) + ' / ' + STEPS.length;
+    text.innerHTML = st.text;
+    prev.disabled = idx === 0;
+    next.disabled = idx === STEPS.length - 1;
+  }
+
+  prev.addEventListener('click', function () { show(idx - 1); });
+  next.addEventListener('click', function () { show(idx + 1); });
+  show(0);
+})();
+</script>
+
+
+<p class="note">이 예시에서는 클라이언트가 보내는 쪽이라 클라이언트 커널이 잘랐다. <strong>서버가 보낼 때는 서버 커널이 똑같이 자른다.</strong> TCP는 대칭이라 보내는 쪽이면 누구든 자기 커널에서 자르고, 받는 쪽이면 누구든 자기 커널에서 이어 붙인다.</p>
+
+<p class="note">요즘 NIC는 <strong>TSO(TCP Segmentation Offload)</strong>로 이 분할을 하드웨어가 대신한다. 그래서 보내는 쪽에서 tcpdump를 찍으면 수십 KB짜리 덩어리가 한 세그먼트처럼 보이는데, 실제 선로에 나갈 때는 MSS 단위로 쪼개진다. 패킷 크기를 의심할 때는 받는 쪽에서도 같이 떠 봐야 한다.</p>
+
+<div class="split-demo">
+  <p><strong>같은 데이터를 보내도 받는 쪽 모양은 달라진다</strong></p>
+  <div class="bar-row">
+    <span class="bar-label">보낸 것 (3개 메시지)</span>
+    <div class="bar">
+      <div class="m1" style="flex:3">메시지 A (300B)</div>
+      <div class="m2" style="flex:2">메시지 B (200B)</div>
+      <div class="m3" style="flex:2">메시지 C (200B)</div>
+    </div>
+  </div>
+  <div class="bar-row">
+    <span class="bar-label">받은 1차 recv</span>
+    <div class="bar">
+      <div class="p1" style="flex:4">A 앞부분 + A 뒷부분</div>
+      <div class="p2" style="flex:3">B 전체</div>
+      <div class="p3" style="flex:2">C 앞부분</div>
+    </div>
+  </div>
+  <div class="bar-row">
+    <span class="bar-label">받은 2차 recv</span>
+    <div class="bar">
+      <div class="p3" style="flex:2">C 뒷부분</div>
+      <div class="p4" style="flex:2">다음 데이터</div>
+    </div>
+  </div>
+  <p class="split-note">메시지 경계와 무관하게 바이트만 잘려 나온다. 메시지를 구분하려면 애플리케이션이 따로 표시해야 한다.</p>
+</div>
+
+<h3>세그먼트 크기</h3>
+
+<p>세그먼트는 TCP가 한 번에 보내는 조각이고, 한 조각에 실리는 데이터의 최대 크기(MSS)는 연결을 맺을 때 정해집니다. 자세한 내용은 <a href="TCP.html#segment-mss">TCP 개념문서의 "세그먼트와 MSS"</a> 절을 참고하십시오.</p>
+
+<p class="note">앞의 표 ③에서 <code>recv(1024)</code>을 다섯 번 호출해 5KB를 읽는 것은 받는 쪽 앱이 요청한 <code>recv</code> 크기 때문입니다. 세그먼트 크기와는 무관합니다.</p>
+
+<h2>TCP가 보장하는 것과 보장하지 않는 것</h2>
+
+<table>
+  <thead>
+    <tr><th><span class="tag-ok">보장함</span></th><th><span class="tag-no">보장하지 않음</span></th></tr>
+  </thead>
+  <tbody>
+    <tr><td>바이트 <strong>순서</strong></td><td>메시지 <strong>경계</strong></td></tr>
+    <tr><td>바이트 <strong>누락 없음</strong> (재전송)</td><td>한 번의 <code>recv</code>에 올 바이트 수</td></tr>
+    <tr><td>바이트 <strong>중복 없음</strong></td><td>보낸 단위 그대로 도착하는 것</td></tr>
+  </tbody>
+</table>
+
+<div class="lead">
+순서와 누락 방지는 TCP가 책임진다. 경계는 애플리케이션이 책임진다. 이 분담을 이해하는 것이 TCP 스트림을 다루는 출발점이다.
+</div>
+
+<h2>애플리케이션이 경계를 정하는 방법 (Framing)</h2>
+
+<p>경계를 표시하는 규칙을 <strong>프레이밍(framing)</strong>이라고 한다. 대표적인 방식은 세 가지다.</p>
+
+<table>
+  <thead>
+    <tr><th>방식</th><th>방법</th><th>예시</th></tr>
+  </thead>
+  <tbody>
+    <tr><td>길이 접두사</td><td>본문 앞에 길이를 고정 크기로 붙임</td><td>4바이트 길이 + 본문 (gRPC, 바이너리 프로토콜)</td></tr>
+    <tr><td>구분자</td><td>메시지 끝에 특수 문자를 둠</td><td><code>\n</code>으로 줄 구분, HTTP/1.1 헤더 끝 <code>\r\n\r\n</code></td></tr>
+    <tr><td>고정 길이</td><td>모든 메시지를 같은 크기로 맞춤</td><td>항상 64바이트 레코드</td></tr>
+  </tbody>
+</table>
+
+<h3>길이 접두사 — 직접 눌러보기</h3>
+
+<p>메시지를 하나씩 넣어 보면, 길이 4바이트가 먼저 붙고 그 뒤에 본문이 붙는다.</p>
+
+<div class="split-demo">
+  <div class="stepper" id="lp-stepper">
+    <button data-i="0" class="on">1. 원본 메시지</button>
+    <button data-i="1">2. 길이 붙이기</button>
+    <button data-i="2">3. 스트림으로 전송</button>
+    <button data-i="3">4. 길이 읽고 본문 자르기</button>
+  </div>
+  <div class="step-out" id="lp-out"></div>
+</div>
+
+<script>
+(function () {
+  var steps = [
+    '원본 메시지 body = "hello"  (5바이트)',
+    '길이 접두사 추가 → [00 00 00 05] "hello"  (4 + 5 = 9바이트)',
+    '스트림: [00 00 00 05] [h e l] | [l o] → 쪼개져 도착해도 괜찮음',
+    '수신: 앞 4바이트로 길이 5 확인 → 정확히 5바이트 읽음 → "hello"'
+  ];
+  var btns = document.querySelectorAll('#lp-stepper button');
+  var out = document.getElementById('lp-out');
+  function show(i) {
+    out.textContent = steps[i];
+    for (var k = 0; k < btns.length; k++) {
+      btns[k].classList.toggle('on', k === i);
+    }
+  }
+  for (var k = 0; k < btns.length; k++) {
+    btns[k].addEventListener('click', function (e) {
+      show(parseInt(e.currentTarget.getAttribute('data-i'), 10));
+    });
+  }
+  show(0);
+})();
+</script>
+
+<h3>길이 접두사 예시 (Python)</h3>
+
+<pre><code>import struct
+
+def send_msg(sock, body: bytes):
+    # 4바이트 빅엔디안 길이 + 본문
+    sock.sendall(struct.pack("&gt;I", len(body)) + body)
+
+def recv_exact(sock, n: int) -> bytes:
+    # n바이트를 다 받을 때까지 반복 (recv는 덜 줄 수 있음)
+    buf = b""
+    while len(buf) &lt; n:
+        chunk = sock.recv(n - len(buf))
+        if not chunk:  # 빈 바이트 = 상대가 연결을 닫음
+            raise ConnectionError("연결이 끊김")
+        buf += chunk
+    return buf
+
+def recv_msg(sock) -> bytes:
+    (length,) = struct.unpack("&gt;I", recv_exact(sock, 4))
+    return recv_exact(sock, length)</code></pre>
+
+<h3>구분자 예시 (Python)</h3>
+
+<pre><code>buf = b""
+while True:
+    chunk = sock.recv(4096)
+    if not chunk:
+        break
+    buf += chunk
+    # 완성된 줄이 있으면 꺼내고, 남은 조각은 다음 recv를 기다림
+    while b"\n" in buf:
+        line, buf = buf.split(b"\n", 1)
+        handle(line)</code></pre>
+
+<h2>흔한 착각: recv 한 번 = 메시지 하나</h2>
+
+<p>경계를 무시한 코드는 평소에는 잘 돌다가, 부하가 걸리거나 네트워크가 흔들릴 때 깨진다.</p>
+
+<pre><code># 잘못된 가정: 보낸 한 번 = 받는 한 번
+sock.send(b"hello")
+sock.send(b"world")
+data = sock.recv(1024)
+# data는 b"helloworld"일 수도, b"hel"일 수도 있다</code></pre>
+
+<ul>
+  <li>로컬 테스트에서는 대부분 <code>helloworld</code>로 와서 문제가 드러나지 않는다.</li>
+  <li>실제 네트워크에서 패킷이 나뉘면 <code>hel</code>만 와서 파싱이 실패한다.</li>
+  <li>해결은 항상 프레이밍으로 한다. <code>recv</code>의 반환 크기를 메시지 크기로 믿지 않는다.</li>
+</ul>
+
+<h2>TCP와 UDP의 경계 차이</h2>
+
+<table>
+  <thead>
+    <tr><th>구분</th><th>TCP</th><th>UDP</th></tr>
+  </thead>
+  <tbody>
+    <tr><td>단위</td><td>바이트 스트림</td><td>데이터그램(메시지)</td></tr>
+    <tr><td>경계 보존</td><td>없음</td><td>있음 (보낸 한 번 = 받는 한 번)</td></tr>
+    <tr><td>쪼개짐/합쳐짐</td><td>발생 가능</td><td>없음 (단, 크기 제한 초과 시 IP 단편화 등 별도 문제)</td></tr>
+    <tr><td>프레이밍 필요성</td><td>필수</td><td>불필요</td></tr>
+  </tbody>
+</table>
+
+<p>UDP는 "메시지를 던지면 한 덩어리로 온다"는 보장을 주는 대신 순서와 도착을 보장하지 않는다. TCP는 반대로 순서와 도착을 보장하는 대신 경계를 버렸다. 그래서 TCP 위에서 동작하는 프로토콜(HTTP, gRPC, 메일, 문자 발송 등)은 모두 자기만의 프레이밍 규칙을 가진다.</p>
+
+<h2 class="related">관련 문서</h2>
+<ul class="related">
+  <li><a href="TCP.html">TCP</a> — TCP의 전체 구조, 3-way handshake, 재전송과 ACK</li>
+  <li><a href="../../네트워크-모델/TCP-IP-Model.md">TCP-IP-Model</a> — TCP가 놓이는 계층 위치</li>
+  <li><a href="../HTTP/HTTP.md">HTTP</a> — 구분자(<code>\r\n</code>)와 Content-Length로 경계를 정하는 대표 사례</li>
+  <li><a href="../../port-vs-socket.html">port-vs-socket</a> — <code>recv</code>/<code>send</code>가 일어나는 소켓의 정체</li>
+</ul>
+
+</main>
+</body>
+</html>

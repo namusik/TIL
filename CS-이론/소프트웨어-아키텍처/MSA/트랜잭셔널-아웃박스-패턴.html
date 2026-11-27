@@ -1,0 +1,581 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>트랜잭셔널 아웃박스 패턴 — DB 저장과 이벤트 발행의 원자성 보장</title>
+<style>
+  :root {
+    --bg: #fafaf7;
+    --card: #ffffff;
+    --text: #1f2328;
+    --muted: #59636e;
+    --line: #d8dee4;
+    --accent: #0969da;
+    --accent-soft: #ddf4ff;
+    --warn: #cf222e;
+    --warn-soft: #ffebe9;
+    --ok: #1a7f37;
+    --ok-soft: #dafbe1;
+    --purple: #8250df;
+    --code-bg: #f6f8fa;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif;
+    line-height: 1.75;
+    font-size: 16px;
+  }
+  main {
+    max-width: 860px;
+    margin: 0 auto;
+    padding: 48px 24px 96px;
+  }
+  h1 {
+    font-size: 2rem;
+    margin: 0 0 8px;
+    line-height: 1.3;
+  }
+  h2 {
+    font-size: 1.4rem;
+    margin: 56px 0 16px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--line);
+  }
+  h3 {
+    font-size: 1.12rem;
+    margin: 32px 0 12px;
+  }
+  p { margin: 12px 0; }
+  ul { padding-left: 22px; }
+  li { margin: 6px 0; }
+  .meta {
+    color: var(--muted);
+    font-size: 0.92rem;
+    margin-bottom: 32px;
+  }
+  .lead {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-left: 4px solid var(--accent);
+    border-radius: 10px;
+    padding: 18px 22px;
+    margin: 20px 0;
+  }
+  .analogy {
+    background: var(--accent-soft);
+    border-radius: 10px;
+    padding: 14px 18px;
+    margin: 16px 0;
+    color: #0a3069;
+  }
+  .analogy::before {
+    content: "비유";
+    display: inline-block;
+    font-weight: 700;
+    background: var(--accent);
+    color: #fff;
+    border-radius: 4px;
+    padding: 0 8px;
+    margin-right: 10px;
+    font-size: 0.85rem;
+  }
+  .note {
+    color: var(--muted);
+    font-size: 0.94rem;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 16px 0;
+    background: var(--card);
+    border-radius: 10px;
+    overflow: hidden;
+    font-size: 0.95rem;
+    border: 1px solid var(--line);
+  }
+  th, td {
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--line);
+    text-align: left;
+    vertical-align: top;
+  }
+  th {
+    background: #f0f3f6;
+    font-weight: 650;
+  }
+  tr:last-child td { border-bottom: none; }
+  code {
+    font-family: "SF Mono", Menlo, Consolas, monospace;
+    font-size: 0.9em;
+    background: var(--code-bg);
+    padding: 2px 6px;
+    border-radius: 4px;
+  }
+  pre {
+    background: #151b23;
+    color: #e6edf3;
+    padding: 18px 20px;
+    border-radius: 10px;
+    overflow-x: auto;
+    font-size: 0.88rem;
+    line-height: 1.6;
+    margin: 16px 0;
+  }
+  pre code {
+    background: none;
+    padding: 0;
+    color: inherit;
+  }
+  .tag-ok, .tag-no {
+    display: inline-block;
+    border-radius: 999px;
+    padding: 2px 10px;
+    font-size: 0.84rem;
+    font-weight: 600;
+  }
+  .tag-ok { background: var(--ok-soft); color: var(--ok); }
+  .tag-no { background: var(--warn-soft); color: var(--warn); }
+
+  /* ---------- 단계형 흐름 애니메이션 ---------- */
+  .flow-wrap {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 20px 16px 16px;
+    margin: 20px 0;
+  }
+  .flow-wrap .caption {
+    color: var(--muted);
+    font-size: 0.88rem;
+    margin: 0 0 8px 6px;
+  }
+  svg.flow { width: 100%; height: auto; display: block; }
+  svg.flow .box { fill: #f6f8fa; stroke: var(--line); stroke-width: 1.5; }
+  svg.flow .box-db { fill: #f6f8fa; stroke: #0969da; stroke-width: 1.6; }
+  svg.flow .box-mq { fill: #f6f8fa; stroke: #8250df; stroke-width: 1.6; }
+  svg.flow .title { font-size: 14px; font-weight: 700; text-anchor: middle; fill: var(--text); }
+  svg.flow .sub { font-size: 12px; text-anchor: middle; fill: var(--muted); }
+  svg.flow .tbl { fill: #ffffff; stroke: #afb8c1; stroke-width: 1.2; }
+  svg.flow .tbl-txt { font-size: 12px; text-anchor: middle; fill: var(--text); font-weight: 600; }
+  svg.flow .piece { transition: transform 0.55s ease, opacity 0.45s ease; }
+  svg.flow .piece rect { fill: #ffffff; stroke-width: 2; }
+  svg.flow .piece text { font-size: 12.5px; font-weight: 650; text-anchor: middle; }
+  svg.flow .piece.blue rect { stroke: var(--accent); }
+  svg.flow .piece.blue text { fill: var(--accent); }
+  svg.flow .piece.purple rect { stroke: var(--purple); }
+  svg.flow .piece.purple text { fill: var(--purple); }
+  svg.flow .piece.green rect { stroke: var(--ok); }
+  svg.flow .piece.green text { fill: var(--ok); }
+  svg.flow .tx-ring { fill: none; stroke: var(--ok); stroke-width: 2.2; stroke-dasharray: 6 4; transition: opacity 0.4s ease; }
+  svg.flow .arrow { stroke: #8c959f; stroke-width: 2; fill: none; marker-end: url(#arrowhead); transition: opacity 0.4s ease; }
+  .flow-ctrl {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    justify-content: center;
+    margin-top: 10px;
+  }
+  .flow-ctrl button {
+    font: inherit;
+    font-size: 0.9rem;
+    padding: 6px 14px;
+    border-radius: 8px;
+    border: 1px solid var(--line);
+    background: #fff;
+    cursor: pointer;
+  }
+  .flow-ctrl button:disabled { opacity: 0.4; cursor: default; }
+  .flow-ctrl span {
+    font-size: 0.9rem;
+    color: var(--muted);
+    min-width: 4em;
+    text-align: center;
+  }
+  .flow-text {
+    background: var(--code-bg);
+    border-radius: 8px;
+    padding: 12px 16px;
+    margin: 12px 4px 0;
+    font-size: 0.95rem;
+    min-height: 3.6em;
+  }
+
+  .related a { color: var(--accent); text-decoration: none; }
+  .related a:hover { text-decoration: underline; }
+  .related li { margin: 6px 0; }
+
+  @media (prefers-reduced-motion: reduce) {
+    svg.flow .piece, svg.flow .tx-ring, svg.flow .arrow { transition: none; }
+  }
+</style>
+</head>
+<body>
+<main>
+
+<h1>트랜잭셔널 아웃박스 패턴 (Transactional Outbox Pattern)</h1>
+<div class="meta">최종 업데이트: 2026-11-27 | Microservices Patterns (Chris Richardson) 기준</div>
+
+<h2>개념</h2>
+
+<div class="lead">
+<strong>트랜잭셔널 아웃박스 패턴</strong>은 데이터베이스 상태 변경과 메시지 브로커(Kafka, RabbitMQ 등)로의 이벤트 발행을 <strong>하나의 원자적 작업처럼 묶어 데이터 정합성을 보장</strong>하는 설계 패턴이다.
+애플리케이션이 브로커에 직접 메시지를 쏘는 대신, 같은 DB 안의 <code>outbox</code> 테이블에 이벤트를 함께 저장한 뒤 별도의 릴레이 프로세스가 이를 비동기로 꺼내 브로커에 전달한다.
+</div>
+
+<div class="analogy">
+쇼핑몰에서 주문을 받을 때 주문 장부에 적는 동시에 발송할 택배 송장도 같은 책상 서랍(<code>outbox</code>)에 함께 넣어 두는 것과 같다.
+우체국 트럭(Kafka)이 지금 당장 안 오거나 잠깐 멈춰 있어도, 주문 기록과 발송할 송장은 한 세트로 안전하게 남아 있으므로 나중에 트럭이 왔을 때 빠짐없이 보낼 수 있다.
+</div>
+
+<h2>왜 브로커에 직접 쏘지 않고 DB outbox를 거치는가</h2>
+
+<p>"주문을 저장하고 나서 바로 Kafka에 메시지를 쏘면 되지 않냐"는 의문이 자연스럽다. 가장 단순한 코드는 이렇게 생겼다.</p>
+
+<pre><code>orderRepository.save(order);          // ① DB에 저장
+kafkaTemplate.send("orders", event);  // ② 브로커로 발행</code></pre>
+
+<p>문제는 ①과 ②가 <strong>완전히 별개의 시스템</strong>이라는 점이다. DB는 커밋됐지만 ② 직전에 서버가 죽으면 이벤트는 영구 유실된다. 반대로 ②가 먼저 성공했는데 DB 커밋이 실패하면 존재하지 않는 주문에 대한 이벤트가 이미 나가버린다. <strong>DB 커밋과 Kafka 발행을 하나의 트랜잭션으로 묶을 방법이 없기 때문이다.</strong></p>
+
+<div class="analogy">
+서랍(DB)과 우체통(브로커)이 완전히 다른 건물에 있는 셈이다. 서랍에 편지를 넣는 순간과 우체통에 넣는 순간 사이에 무슨 일이 생기든 취소할 수 없다.
+</div>
+
+<p>아웃박스 패턴의 핵심 아이디어는 간단하다. <strong>발행할 이벤트를 브로커로 바로 보내지 말고, 같은 DB 안의 <code>outbox</code> 테이블에 함께 저장한다.</strong> 두 테이블이 같은 DB 안에 있으므로 하나의 로컬 트랜잭션으로 묶을 수 있고, 커밋도 롤백도 항상 함께 일어난다.</p>
+
+<pre><code>BEGIN TRANSACTION
+  orderRepository.save(order);       // orders 테이블
+  outboxRepository.save(event);      // outbox 테이블 — 같은 DB, 같은 트랜잭션
+COMMIT  ← 둘 다 성공하거나, 둘 다 취소되거나</code></pre>
+
+<p>이렇게 <code>outbox</code>에 안전하게 쌓인 이벤트는, 별도의 <a href="메시지-릴레이-프로세스.html">릴레이 프로세스</a>가 나중에 꺼내 브로커로 전달한다. 릴레이가 중간에 죽어도 <code>outbox</code>에 데이터가 남아 있으므로 재시작 후 다시 보낼 수 있다.</p>
+
+<h2>배경/역사</h2>
+
+<p>과거 모놀리식 아키텍처에서는 하나의 관계형 데이터베이스(RDBMS) 안에서 ACID 트랜잭션만으로 여러 테이블의 정합성을 쉽게 맞출 수 있었다. 그러나 마이크로서비스 아키텍처(MSA)가 보편화되면서 서비스마다 독립된 DB를 갖게 되었고, 한 서비스의 상태 변경을 다른 서비스에 전파하기 위해 <strong>DB 저장 + 메시지 발행</strong>을 함께 처리해야 하는 요구가 커졌다.</p>
+
+<p>예전에는 서로 다른 자원을 하나의 트랜잭션으로 묶는 <strong>2PC(Two-Phase Commit, XA 트랜잭션)</strong>가 쓰이기도 했으나, 락(Lock) 점유로 인한 성능 저하와 가용성 문제 때문에 분산 환경에서는 기피되었고, Kafka·RabbitMQ 같은 현대 메시지 브로커들도 2PC를 지원하지 않는 경우가 많다. 이를 실용적으로 해결하기 위해 <strong>Chris Richardson</strong>이 저서 <em>Microservices Patterns</em>(2018) 및 microservices.io에서 <strong>Transactional Outbox</strong> 패턴으로 정리·체계화하면서 표준적인 MSA 데이터 일관성 패턴으로 자리 잡았다.</p>
+
+<h2>이중 쓰기(Dual Write) 문제</h2>
+
+<p>DB와 메시지 브로커는 서로 다른 네트워크 너머에 있는 독립된 시스템이다. 따라서 하나의 로컬 트랜잭션으로 두 시스템을 동시에 커밋하거나 롤백할 수 없으며, 순서를 어떻게 잡든 장애 시 불일치가 발생한다.</p>
+
+<table>
+  <thead>
+    <tr><th>구현 순서</th><th>장애 발생 시점</th><th>결과</th></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>1) DB 커밋 → 2) 브로커 발행</td>
+      <td>DB 커밋 성공 직후 브로커 전송 실패(네트워크 끊김, 프로세스 종료 등)</td>
+      <td><span class="tag-no">이벤트 유실</span><br>주문은 저장됐지만 결제/재고 서비스가 이벤트를 받지 못해 후속 처리가 멈춤</td>
+    </tr>
+    <tr>
+      <td>1) 브로커 발행 → 2) DB 커밋</td>
+      <td>브로커 발행 성공 후 DB 커밋 실패 또는 롤백</td>
+      <td><span class="tag-no">유령 이벤트</span><br>주문은 취소됐는데 다른 서비스들은 주문이 생성됐다고 처리해 버림</td>
+    </tr>
+    <tr>
+      <td>DB 트랜잭션 안에서 브로커 발행</td>
+      <td>브로커 응답 지연이나 타임아웃</td>
+      <td><span class="tag-no">커넥션 고갈</span><br>DB 트랜잭션과 커넥션이 네트워크 I/O 동안 묶여 장애가 전파됨</td>
+    </tr>
+  </tbody>
+</table>
+
+<h2>로컬 트랜잭션과 비동기 릴레이</h2>
+
+<p>아웃박스 패턴은 이 문제를 <strong>"같은 DB 안의 테이블에 이벤트를 먼저 저장한다"</strong>는 단순한 원리로 해결한다. 비즈니스 데이터와 이벤트가 같은 DB 트랜잭션 안에 있으므로 둘 다 저장되거나 둘 다 롤백된다.</p>
+
+<div class="flow-wrap">
+  <p class="caption">▶ 단계 버튼으로 아웃박스 패턴의 전체 흐름을 확인해 보세요</p>
+  <svg class="flow" viewBox="0 0 880 300" role="img" aria-label="트랜잭셔널 아웃박스 패턴 단계별 흐름">
+    <defs>
+      <marker id="arrowhead" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+        <polygon points="0 0, 8 3, 0 6" fill="#8c959f"/>
+      </marker>
+    </defs>
+
+    <!-- 서비스 -->
+    <rect class="box" x="20" y="55" width="170" height="190" rx="12"/>
+    <text class="title" x="105" y="82">Order Service</text>
+    <text class="sub" x="105" y="100">애플리케이션</text>
+
+    <!-- 데이터베이스 -->
+    <rect class="box-db" x="245" y="35" width="230" height="230" rx="12"/>
+    <text class="title" x="360" y="60">Order DB (단일 DB)</text>
+    <rect class="tbl" x="265" y="78" width="190" height="72" rx="8"/>
+    <text class="tbl-txt" x="360" y="98">orders 테이블</text>
+    <rect class="tbl" x="265" y="168" width="190" height="78" rx="8"/>
+    <text class="tbl-txt" x="360" y="188">outbox 테이블</text>
+
+    <!-- TX 점선 테두리 -->
+    <rect class="tx-ring" id="tx-ring" x="255" y="68" width="210" height="188" rx="10" style="opacity:0"/>
+
+    <!-- 릴레이 -->
+    <rect class="box" x="530" y="110" width="150" height="110" rx="12"/>
+    <text class="title" x="605" y="142">Message Relay</text>
+    <text class="sub" x="605" y="162">Polling 또는 CDC</text>
+
+    <!-- 브로커 -->
+    <rect class="box-mq" x="730" y="55" width="130" height="190" rx="12"/>
+    <text class="title" x="795" y="82">Message Broker</text>
+    <text class="sub" x="795" y="100">Kafka / RabbitMQ</text>
+
+    <!-- 화살표 -->
+    <path class="arrow" id="arr-1" d="M 190 120 L 260 120" style="opacity:0"/>
+    <path class="arrow" id="arr-2" d="M 190 205 L 260 205" style="opacity:0"/>
+    <path class="arrow" id="arr-3" d="M 455 205 L 525 170" style="opacity:0"/>
+    <path class="arrow" id="arr-4" d="M 680 165 L 725 165" style="opacity:0"/>
+
+    <!-- 움직이는 데이터 조각 -->
+    <g class="piece blue" id="p-req" style="opacity:0">
+      <rect width="136" height="32" rx="6"/>
+      <text x="68" y="21">POST /orders</text>
+    </g>
+    <g class="piece blue" id="p-order" style="opacity:0">
+      <rect width="160" height="32" rx="6"/>
+      <text x="80" y="21">order #101 (CREATED)</text>
+    </g>
+    <g class="piece purple" id="p-event" style="opacity:0">
+      <rect width="160" height="32" rx="6"/>
+      <text x="80" y="21">OrderCreated [PENDING]</text>
+    </g>
+    <g class="piece green" id="p-done" style="opacity:0">
+      <rect width="160" height="32" rx="6"/>
+      <text x="80" y="21">OrderCreated [SENT]</text>
+    </g>
+    <g class="piece purple" id="p-mq" style="opacity:0">
+      <rect width="110" height="40" rx="6"/>
+      <text x="55" y="25">Event #101</text>
+    </g>
+  </svg>
+
+  <div class="flow-ctrl">
+    <button id="flow-prev" type="button">◀ 이전</button>
+    <span id="flow-count">1 / 5</span>
+    <button id="flow-next" type="button">다음 ▶</button>
+  </div>
+  <p class="flow-text" id="flow-text"></p>
+</div>
+
+<script>
+(function () {
+  var STEPS = [
+    {
+      p: { req: [37, 130] },
+      tx: 0, arr: [],
+      text: '<strong>1. 요청 수신:</strong> 클라이언트가 주문 생성 API(<code>POST /orders</code>)를 호출합니다.'
+    },
+    {
+      p: { req: [37, 130], order: [280, 108], event: [280, 200] },
+      tx: 1, arr: ['arr-1', 'arr-2'],
+      text: '<strong>2. 단일 DB 트랜잭션 내 함께 저장:</strong> 서비스가 <code>orders</code> 테이블에 주문을 INSERT하고, 같은 트랜잭션 안에서 <code>outbox</code> 테이블에도 발행할 이벤트를 INSERT합니다.'
+    },
+    {
+      p: { order: [280, 108], event: [280, 200] },
+      tx: 1, arr: [],
+      text: '<strong>3. 트랜잭션 커밋 (원자성 보장):</strong> 두 테이블이 같은 DB에 있으므로 둘 다 커밋되거나 둘 다 롤백됩니다. 이 시점에는 아직 Kafka와 통신하지 않으므로 브로커 장애가 DB에 영향을 주지 않습니다.'
+    },
+    {
+      p: { order: [280, 108], event: [525, 175] },
+      tx: 0, arr: ['arr-3'],
+      text: '<strong>4. 릴레이가 이벤트 읽기:</strong> 별도의 <code>Message Relay</code> 프로세스가 <code>outbox</code> 테이블의 미발행 이벤트(또는 DB 트랜잭션 로그)를 비동기로 읽어옵니다.'
+    },
+    {
+      p: { order: [280, 108], done: [280, 200], mq: [740, 145] },
+      tx: 0, arr: ['arr-4'],
+      text: '<strong>5. 브로커 발행 및 완료 처리:</strong> 릴레이가 메시지 브로커로 이벤트를 전송한 뒤, <code>outbox</code> 레코드를 <code>SENT</code>로 마킹하거나 삭제합니다.'
+    }
+  ];
+
+  var idx = 0;
+  var pieces = document.querySelectorAll('svg.flow .piece');
+  var txRing = document.getElementById('tx-ring');
+  var arrows = ['arr-1', 'arr-2', 'arr-3', 'arr-4'];
+  var prev = document.getElementById('flow-prev');
+  var next = document.getElementById('flow-next');
+  var count = document.getElementById('flow-count');
+  var text = document.getElementById('flow-text');
+
+  function show(i) {
+    idx = Math.max(0, Math.min(STEPS.length - 1, i));
+    var st = STEPS[idx];
+    for (var k = 0; k < pieces.length; k++) {
+      var el = pieces[k];
+      var key = el.id.replace('p-', '');
+      var pos = st.p[key];
+      if (pos) {
+        el.style.transform = 'translate(' + pos[0] + 'px,' + pos[1] + 'px)';
+        el.style.opacity = '1';
+      } else {
+        el.style.opacity = '0';
+      }
+    }
+    txRing.style.opacity = st.tx ? '1' : '0';
+    for (var a = 0; a < arrows.length; a++) {
+      var arrEl = document.getElementById(arrows[a]);
+      arrEl.style.opacity = st.arr.indexOf(arrows[a]) !== -1 ? '1' : '0';
+    }
+    count.textContent = (idx + 1) + ' / ' + STEPS.length;
+    text.innerHTML = st.text;
+    prev.disabled = idx === 0;
+    next.disabled = idx === STEPS.length - 1;
+  }
+
+  prev.addEventListener('click', function () { show(idx - 1); });
+  next.addEventListener('click', function () { show(idx + 1); });
+  show(0);
+})();
+</script>
+
+<h3>Outbox 테이블 스키마 예시</h3>
+
+<p><code>outbox</code> 테이블은 어떤 도메인 객체(Aggregate)에서 어떤 이벤트가 발생했는지와 발행 상태를 담는다. 브로커에서 같은 Aggregate의 이벤트 순서가 중요하다면 <code>aggregate_id</code>를 Kafka 파티션 키로 사용한다.</p>
+
+<pre><code>CREATE TABLE outbox (
+    id             VARCHAR(36)  PRIMARY KEY,          -- 이벤트 고유 ID (UUID)
+    aggregate_type VARCHAR(64)  NOT NULL,             -- 예: "ORDER"
+    aggregate_id   VARCHAR(64)  NOT NULL,             -- 파티션 키로 활용 (예: "101")
+    event_type     VARCHAR(64)  NOT NULL,             -- 예: "OrderCreated"
+    payload        JSON         NOT NULL,             -- 직렬화된 이벤트 본문
+    status         VARCHAR(16)  NOT NULL DEFAULT 'PENDING',
+    created_at     DATETIME(6)  NOT NULL,
+    published_at   DATETIME(6)  NULL,
+    INDEX idx_outbox_status_created (status, created_at)
+);</code></pre>
+
+<h3>애플리케이션 저장 예시 (Spring / JPA)</h3>
+
+<p>핵심은 주문 저장과 <code>outbox</code> 저장이 <strong>동일한 <code>@Transactional</code> 경계</strong> 안에 있어야 한다는 점이다.</p>
+
+<pre><code>@Transactional
+public Order createOrder(CreateOrderCommand cmd) {
+    Order order = orderRepository.save(Order.create(cmd));
+
+    OutboxEvent event = OutboxEvent.builder()
+        .id(UUID.randomUUID().toString())
+        .aggregateType("ORDER")
+        .aggregateId(order.getId().toString())
+        .eventType("OrderCreated")
+        .payload(objectMapper.writeValueAsString(new OrderCreatedPayload(order)))
+        .status(OutboxStatus.PENDING)
+        .createdAt(Instant.now())
+        .build();
+
+    outboxRepository.save(event);
+    return order;
+}</code></pre>
+
+<h2>이벤트 발행 방식: Polling vs CDC</h2>
+
+<p><code>outbox</code> 테이블에 쌓인 이벤트를 실제로 메시지 브로커로 보내는 릴레이 구현은 크게 두 가지 방식으로 나뉜다.</p>
+
+<h3>1. Polling Publisher</h3>
+
+<p>별도의 스케줄러나 워커 스레드가 주기적으로(예: 100ms~1s마다) <code>outbox</code> 테이블을 조회해 미발행 이벤트를 브로커로 전송한다. 별도 인프라 없이 애플리케이션 코드나 배치 워커만으로 바로 구현할 수 있다.</p>
+
+<p>워커 인스턴스가 여러 대일 때 같은 레코드를 동시에 집어 가지 않도록 <code>FOR UPDATE SKIP LOCKED</code>(MySQL 8.0+, PostgreSQL)를 사용해 행 단위 잠금을 건너뛰며 가져오는 방식을 자주 쓴다.</p>
+
+<pre><code>-- 여러 워커가 경합 없이 미발행 이벤트 100건을 나눠 가져오는 조회
+SELECT id, aggregate_id, event_type, payload
+FROM outbox
+WHERE status = 'PENDING'
+ORDER BY created_at ASC
+LIMIT 100
+FOR UPDATE SKIP LOCKED;</code></pre>
+
+<h3>2. Transaction Log Tailing (CDC)</h3>
+
+<p>DB를 직접 폴링하지 않고, <strong>Debezium</strong> 같은 CDC(Change Data Capture) 도구가 DB의 트랜잭션 로그(MySQL binlog, PostgreSQL WAL 등)를 실시간으로 읽어 <code>outbox</code> 테이블의 INSERT 이벤트를 감지해 Kafka 등으로 바로 흘려보낸다.</p>
+
+<p>DB에 추가 <code>SELECT</code> 부하가 없고 트랜잭션 커밋 직후 밀리초 단위로 발행할 수 있다. 특히 CDC를 쓰면 <code>outbox</code>에 INSERT한 직후 트랜잭션 안에서 바로 <code>DELETE</code> 하더라도 트랜잭션 로그에는 INSERT 기록이 남으므로, 테이블에 데이터가 쌓이지 않게 운영하는 기법도 가능하다.</p>
+
+<table>
+  <thead>
+    <tr><th>비교 항목</th><th>Polling Publisher</th><th>CDC (Transaction Log Tailing)</th></tr>
+  </thead>
+  <tbody>
+    <tr><td>동작 원리</td><td>주기적으로 <code>SELECT</code> 쿼리 실행</td><td>DB 트랜잭션 로그(binlog, WAL) 실시간 구독</td></tr>
+    <tr><td>구현·운영 난이도</td><td><span class="tag-ok">낮음</span> (기존 앱/배치로 구현 가능)</td><td><span class="tag-no">높음</span> (Debezium, Kafka Connect 등 인프라 필요)</td></tr>
+    <tr><td>발행 지연(Latency)</td><td>폴링 주기만큼 지연 발생</td><td>밀리초 수준의 준실시간 발행</td></tr>
+    <tr><td>DB 부하</td><td>폴링 주기가 짧거나 트래픽이 많으면 부하 증가</td><td>거의 없음 (로그 파일만 읽음)</td></tr>
+    <tr><td>DB 종속성</td><td>표준 SQL 기반으로 DB 교체에 유연</td><td>특정 DB의 로그 포맷·권한 설정에 의존</td></tr>
+  </tbody>
+</table>
+
+<h2>전송 대상: 메시지 브로커 vs HTTP API 직접 호출</h2>
+
+<p>아웃박스 패턴의 핵심은 <strong>"로컬 DB 저장"과 "외부 시스템 호출"을 안전하게 묶는 것</strong>이지, 그 목적지가 반드시 메시지 브로커여야 하는 것은 아니다. 릴레이가 <code>outbox</code>에서 이벤트를 꺼내 <strong>다른 서버의 HTTP API를 직접 호출</strong>하는 방식도 완전히 유효한 아웃박스 패턴이며, 실제로 웹훅(Webhook) 발송기나 외부 SaaS 연동에서 널리 쓰인다.</p>
+
+<p>그럼에도 실무에서 HTTP 직접 호출보다 <strong>메시지 브로커</strong>를 많이 선택하는 이유는 릴레이가 떠안아야 하는 운영·확장 부담 차이 때문이다.</p>
+
+<table>
+  <thead>
+    <tr><th>비교 항목</th><th>릴레이 → HTTP API 직접 호출</th><th>릴레이 → 메시지 브로커 (Kafka 등)</th></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>구독자 확장성 (1:N)</td>
+      <td>호출할 모든 서버 주소를 알고 각각 요청해야 함. 새 소비자가 늘면 릴레이 수정 필요</td>
+      <td>브로커에 한 번만 발행하면, 필요한 서비스들이 각자 구독(Pub/Sub)해서 소비</td>
+    </tr>
+    <tr>
+      <td>트래픽 폭주 (버퍼링)</td>
+      <td>트래픽이 몰리면 릴레이가 상대 서버로 부하를 그대로 전달(별도 rate limit 필요)</td>
+      <td>브로커가 중간 버퍼 역할을 해, 컨슈머가 처리 속도에 맞춰 Pull 방식으로 소비</td>
+    </tr>
+    <tr>
+      <td>상대 서버 장애 시</td>
+      <td>지수 백오프, 재시도 큐, 특정 대상 장애로 인한 지연 전파(HOL Blocking) 방지를 직접 구현해야 함</td>
+      <td>브로커에 적재되면 릴레이 역할은 종료. 재시도와 DLQ 관리는 브로커·컨슈머가 담당</td>
+    </tr>
+    <tr>
+      <td>인프라 단순성</td>
+      <td><span class="tag-ok">높음</span> (브로커 없이 DB + 워커만으로 구현 가능)</td>
+      <td><span class="tag-no">보통</span> (Kafka·RabbitMQ 등 브로커 구축/운영 필요)</td>
+    </tr>
+  </tbody>
+</table>
+
+<ul>
+  <li><strong>HTTP API 직접 호출이 어울리는 경우:</strong> 외부 고객사 웹훅 발송, 문자/이메일/슬랙 같은 외부 SaaS API 연동, 연동 대상이 1~2개로 적고 브로커 도입이 과한 초기 서비스</li>
+  <li><strong>메시지 브로커가 어울리는 경우:</strong> 사내 여러 마이크로서비스로 이벤트를 전파하거나, 트래픽 급증 시 완충(Buffering)과 장애 격리가 필요한 환경</li>
+</ul>
+
+<h2>전달 보장과 컨슈머 멱등성</h2>
+
+<p>아웃박스 패턴은 이벤트가 최소한 한 번은 반드시 전달됨을 보장하지만(<strong>At-least-once delivery</strong>), <strong>정확히 한 번(Exactly-once)</strong> 전달까지 자동으로 보장하지는 않는다.</p>
+
+<p>예를 들어 릴레이가 Kafka로 메시지를 전송하고 ACK까지 받았지만, <code>outbox</code>의 <code>status</code>를 <code>SENT</code>로 바꾸기 직전에 서버가 죽으면 다음 재시도 때 같은 이벤트가 한 번 더 발행된다. 따라서 이벤트를 수신하는 컨슈머(Consumer) 쪽에서는 반드시 <strong>멱등성(Idempotency)</strong>을 구현해야 한다.</p>
+
+<ul>
+  <li><strong>중복 처리 방지 테이블:</strong> 컨슈머 DB에 처리한 <code>event_id</code>를 저장하는 테이블(<code>processed_events</code>)을 두고, 비즈니스 로직과 같은 트랜잭션 안에서 PK 충돌 여부로 중복을 걸러낸다.</li>
+  <li><strong>Outbox 테이블 정리:</strong> Polling 방식에서 <code>SENT</code> 상태 레코드가 계속 쌓이면 인덱스 성능이 떨어지므로, 주기적으로 오래된 완료 건을 삭제하거나 날짜별 파티셔닝(<code>DROP PARTITION</code>)으로 정리한다.</li>
+</ul>
+
+<pre><code>@Transactional
+public void handleOrderCreated(OrderCreatedEvent event) {
+    // 이미 처리한 event_id면 무시 (또는 INSERT IGNORE / PK 예외 처리)
+    if (processedEventRepository.existsById(event.getEventId())) {
+        return;
+    }
+
+    inventoryService.reserveStock(event.getOrderId(), event.getItems());
+    processedEventRepository.save(new ProcessedEvent(event.getEventId(), Instant.now()));
+}</code></pre>
+
+<h2 class="related">관련 문서</h2>
+<ul class="related">
+  <li><a href="메시지-릴레이-프로세스.html">메시지 릴레이 프로세스</a> — Outbox 이벤트를 브로커로 전달하는 워커(Polling / CDC) 상세</li>
+  <li><a href="MSA란.md">MSA란</a> — 서비스별 독립 DB 구조와 분산 트랜잭션 배경</li>
+  <li><a href="../../../Messaging-System/메시지-브로커.md">메시지 브로커</a> — 비동기 메시징과 전달 보장 모델</li>
+  <li><a href="../../../Kafka/1)-Kafka-개념.md">Kafka 개념</a> — 파티션 키 기반 순서 보장과 컨슈머 처리</li>
+</ul>
+
+</main>
+</body>
+</html>

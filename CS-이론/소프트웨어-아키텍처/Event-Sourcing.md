@@ -14,7 +14,7 @@
 
 - **원전 — Martin Fowler (2005)**: 2000년대 중반 이벤트 기반 시스템 패턴을 정리하며 [Event Sourcing](https://martinfowler.com/eaaDev/EventSourcing.html) 문서로 패턴을 공식화하고 기반 용어를 확립.
 - **명명·대중화 — Greg Young**: "event sourcing"이라는 용어를 만들고, [CQRS](CQRS.md)를 제안하는 시점에 함께 실무 패턴으로 발전시켜 공개적으로 알림. Event Sourcing과 CQRS를 함께 정형화한 실무가로 평가됨.
-- **현재**: DDD(도메인 주도 설계)·[MSA](../../MSA/MSA란.md)·이벤트 기반 아키텍처에서 핵심 기법으로 자리잡음. 전용 저장소(EventStoreDB/Kurrent)와 Axon Framework 등이 이를 직접 지원.
+- **현재**: DDD(도메인 주도 설계)·[MSA](MSA/MSA란.md)·이벤트 기반 아키텍처에서 핵심 기법으로 자리잡음. 전용 저장소(EventStoreDB/Kurrent)와 Axon Framework 등이 이를 직접 지원.
 
 ## 상태 저장 방식과의 비교
 
@@ -92,7 +92,7 @@ class Account {
 | **완전한 감사 로그**가 본질적으로 내장 (금융·이력 추적에 강점) | 이벤트가 쌓이면 **재생 비용 증가** → 스냅샷 필요 |
 | 과거 어느 시점이든 상태 재구성 (시간 여행 디버깅) | **이벤트 스키마 변경**이 어려움 (과거 이벤트는 영원히 남음 → 버전·업캐스팅 필요) |
 | 같은 이벤트로 **여러 읽기 모델** 파생 가능 | 조회가 즉시성이 아닌 **최종 일관성** 기반 |
-| 비동기·분산([MSA](../../MSA/MSA란.md))과 자연스럽게 결합 | 학습 곡선·운영 복잡도 높음, 단순 CRUD엔 과함 |
+| 비동기·분산([MSA](MSA/MSA란.md))과 자연스럽게 결합 | 학습 곡선·운영 복잡도 높음, 단순 CRUD엔 과함 |
 
 ## CQRS와의 관계
 
@@ -108,7 +108,7 @@ class Account {
 
 - [CQRS.md](CQRS.md) — 자주 결합되는 짝 패턴, 읽기 모델 분리
 - [REST-Architecture.md](REST-Architecture.md) — 또 다른 아키텍처 스타일
-- [../../MSA/MSA란.md](../../MSA/MSA란.md) — 분산 환경 적용 맥락
+- [MSA/MSA란.md](MSA/MSA란.md) — 분산 환경 적용 맥락
 - [../../Messaging-System/메시지-브로커.md](../../Messaging-System/메시지-브로커.md) — 이벤트 전파/구독 수단
 
 ---

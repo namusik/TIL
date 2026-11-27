@@ -1,0 +1,469 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>포트(Port)와 소켓(Socket)의 차이 — 소켓을 찾는 번호와 통신의 끝점</title>
+<style>
+  :root {
+    --bg: #fafaf7; --card: #ffffff; --text: #1f2328; --muted: #59636e; --line: #d8dee4;
+    --accent: #0969da; --accent-soft: #ddf4ff; --warn: #cf222e; --warn-soft: #ffebe9;
+    --ok: #1a7f37; --ok-soft: #dafbe1; --code-bg: #f6f8fa;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif;
+    line-height: 1.75; font-size: 16px;
+  }
+  main { max-width: 880px; margin: 0 auto; padding: 48px 24px 96px; }
+  h1 { font-size: 2rem; margin: 0 0 8px; line-height: 1.3; }
+  h2 { font-size: 1.4rem; margin: 56px 0 16px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 1.12rem; margin: 32px 0 12px; }
+  h2, h3 { scroll-margin-top: 16px; }
+  p { margin: 12px 0; }
+  .meta { color: var(--muted); font-size: 0.92rem; margin-bottom: 32px; }
+  .lead { background: var(--card); border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 10px; padding: 18px 22px; margin: 20px 0; }
+  .analogy { background: var(--accent-soft); border-radius: 10px; padding: 14px 18px; margin: 16px 0; color: #0a3069; }
+  .analogy::before { content: "비유"; display: inline-block; font-weight: 700; background: var(--accent); color: #fff; border-radius: 4px; padding: 0 8px; margin-right: 10px; font-size: 0.85rem; }
+  .note { background: var(--code-bg); border-radius: 10px; padding: 14px 18px; margin: 16px 0; color: var(--muted); font-size: 0.95rem; }
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; background: var(--card); border-radius: 10px; overflow: hidden; font-size: 0.95rem; }
+  th, td { padding: 10px 14px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+  th { background: #f0f3f6; font-weight: 650; }
+  tr:last-child td { border-bottom: none; }
+  code { font-family: "SF Mono", Menlo, Consolas, monospace; font-size: 0.9em; background: var(--code-bg); padding: 2px 6px; border-radius: 4px; }
+  pre { background: #151b23; color: #e6edf3; padding: 18px 20px; border-radius: 10px; overflow-x: auto; font-size: 0.88rem; line-height: 1.6; }
+  pre code { background: none; padding: 0; color: inherit; }
+  a { color: var(--accent); }
+  .fig { margin: 20px 0; text-align: center; }
+  .fig img { max-width: 100%; height: auto; border: 1px solid var(--line); border-radius: 10px; background: #fff; }
+  .fig figcaption { color: var(--muted); font-size: 0.88rem; margin-top: 6px; }
+  .related li, .refs li { margin: 6px 0; }
+
+  /* ---------- 목차 ---------- */
+  .toc { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px 22px 12px; margin: 0 0 32px; }
+  .toc-title { margin: 0 0 8px; font-weight: 700; }
+  .toc ol { margin: 0; padding-left: 1.4em; columns: 2; column-gap: 32px; }
+  .toc > ol > li { break-inside: avoid; margin: 4px 0; }
+  .toc ul { margin: 2px 0 6px; padding-left: 1.1em; font-size: 0.88rem; list-style: disc; }
+  .toc ul li { margin: 1px 0; }
+  .toc a { text-decoration: none; }
+  .toc a:hover { text-decoration: underline; }
+  @media (max-width: 640px) { .toc ol { columns: 1; } }
+
+  /* ---------- 소켓 생성 과정 애니메이션 ---------- */
+  .ps-wrap { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 0 16px 12px; margin: 20px 0; }
+  .ps-head { position: sticky; top: 0; z-index: 3; background: var(--card); border-radius: 12px 12px 0 0; padding: 14px 0 10px; border-bottom: 1px solid var(--line); margin-bottom: 8px; }
+  .ps-ctrl { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+  .ps-ctrl button { font: inherit; font-size: 0.9rem; padding: 6px 14px; border-radius: 8px; border: 1px solid var(--line); background: #fff; cursor: pointer; }
+  .ps-ctrl button:disabled { opacity: 0.4; cursor: default; }
+  .ps-ctrl #ps-next { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .ps-call { font-family: "SF Mono", Menlo, Consolas, monospace; font-size: 0.88rem; color: var(--accent); margin-left: 8px; }
+  .ps-count { margin-left: auto; font-size: 0.9rem; color: var(--muted); }
+  .ps-desc { background: var(--code-bg); border-radius: 8px; padding: 12px 16px; margin: 0; font-size: 0.95rem; min-height: 6.4em; }
+  svg.ps-svg { width: 100%; height: auto; display: block; }
+  svg.ps-svg .ps-host { fill: #f6f8fa; stroke: var(--line); stroke-width: 1.5; }
+  svg.ps-svg .ps-hostname { font-size: 14px; font-weight: 700; text-anchor: middle; fill: var(--text); }
+  svg.ps-svg .ps-net { font-size: 12px; text-anchor: middle; fill: var(--muted); }
+  svg.ps-svg .ps-sock { opacity: 0; transition: opacity 0.4s; }
+  svg.ps-svg .ps-sock.on { opacity: 1; }
+  svg.ps-svg .ps-sock rect { fill: #fff; stroke: #8c959f; stroke-width: 1.5; transition: stroke 0.3s, fill 0.3s; }
+  svg.ps-svg .ps-sock.hl rect { stroke: var(--accent); stroke-width: 3; fill: var(--accent-soft); }
+  svg.ps-svg .ps-sock .t1 { font-size: 14px; font-weight: 700; text-anchor: middle; fill: var(--text); }
+  svg.ps-svg .ps-sock .t2 { font-size: 13px; text-anchor: middle; fill: var(--muted); font-family: "SF Mono", Menlo, Consolas, monospace; }
+  svg.ps-svg .ps-link { stroke: #8c959f; stroke-width: 2.5; opacity: 0; transition: opacity 0.4s; }
+  svg.ps-svg .ps-link.on { opacity: 1; }
+  svg.ps-svg .ps-link.flow { stroke: var(--accent); stroke-width: 3.5; stroke-dasharray: 8 6; animation: ps-dash 0.9s linear infinite; }
+  svg.ps-svg .ps-linklabel { font-size: 13px; font-weight: 700; text-anchor: middle; fill: var(--accent); opacity: 0; transition: opacity 0.4s; }
+  svg.ps-svg .ps-linklabel.on { opacity: 1; }
+  @keyframes ps-dash { to { stroke-dashoffset: -28; } }
+  @media (prefers-reduced-motion: reduce) {
+    svg.ps-svg .ps-link.flow { animation: none; }
+    svg.ps-svg .ps-sock, svg.ps-svg .ps-link { transition: none; }
+  }
+</style>
+</head>
+<body>
+<main>
+
+<h1>포트(Port)와 소켓(Socket)의 차이 — 소켓을 찾는 번호와 통신의 끝점</h1>
+<div class="meta">최종 업데이트: 2026-11-17 | RFC 9293, RFC 6335 기준</div>
+
+<nav class="toc" aria-label="목차">
+  <p class="toc-title">목차</p>
+  <ol>
+    <li><a href="#concept">개념</a></li>
+    <li><a href="#history">배경/역사</a></li>
+    <li><a href="#port">포트(Port) — 호스트 안에서 소켓을 찾는 번호</a>
+      <ul>
+        <li><a href="#s-1">포트 번호 범위</a></li>
+        <li><a href="#s-2">자주 보는 잘 알려진 포트</a></li>
+        <li><a href="#s-3">한 포트는 기본적으로 한 소켓만 쓴다</a></li>
+        <li><a href="#s-4">임시 포트 — 클라이언트는 번호를 고르지 않는다</a></li>
+      </ul>
+    </li>
+    <li><a href="#socket">소켓(Socket) — 통신의 끝점</a>
+      <ul>
+        <li><a href="#s-5">소켓의 종류</a></li>
+      </ul>
+    </li>
+    <li><a href="#socket-flow">소켓이 만들어지는 과정 — 서버와 클라이언트</a>
+      <ul>
+        <li><a href="#s-6">서버와 클라이언트 코드 (Python)</a></li>
+        <li><a href="#s-7">bind 주소 — 어디서 오는 연결을 받을까</a></li>
+      </ul>
+    </li>
+    <li><a href="#multi-conn">하나의 포트로 여러 클라이언트를 받는 방법</a>
+      <ul>
+        <li><a href="#s-8">연결을 구분하는 네 가지 값</a></li>
+        <li><a href="#s-9">내 서버의 소켓 확인하기 (Linux)</a></li>
+      </ul>
+    </li>
+    <li><a href="#summary">정리</a></li>
+    <li><a href="#related">관련 문서</a></li>
+    <li><a href="#refs">출처</a></li>
+  </ol>
+</nav>
+
+<h2 id="concept">개념</h2>
+
+<div class="lead">
+<strong>포트(Port)</strong>는 한 컴퓨터(호스트) 안에서 "어느 소켓으로 보낼지"를 가리키는 <strong>번호</strong>이고,
+<strong>소켓(Socket)</strong>은 그 번호에 붙어 실제로 데이터를 주고받는 <strong>통신의 끝점(endpoint)</strong>이다.
+IP 주소가 "어느 컴퓨터인가"를 정한다면, 포트는 "그 컴퓨터의 어느 소켓인가"를 정한다.
+</div>
+
+<div class="analogy">
+IP 주소는 아파트 단지의 주소, 포트는 호수, 소켓은 그 호수에 놓인 전화기다. 단지 주소와 호수만 알면 찾아갈 수 있지만, 호수는 번호일 뿐이고 실제로 말을 주고받는 건 전화기다.
+</div>
+
+<table>
+  <thead>
+    <tr><th>구분</th><th>포트(Port)</th><th>소켓(Socket)</th></tr>
+  </thead>
+  <tbody>
+    <tr><td>정체</td><td>16비트 번호 (0~65535)</td><td>OS가 만든 통신 끝점 객체</td></tr>
+    <tr><td>하는 일</td><td>한 호스트 안에서 "어느 소켓이 받을지" 구분</td><td>데이터를 실제로 <code>send</code>/<code>recv</code> 하는 창구</td></tr>
+    <tr><td>누가 만드나</td><td>번호는 원래 존재하고, <code>bind</code>로 소켓에 붙인다</td><td>프로세스가 <code>socket()</code>으로 요청하면 커널이 만든다</td></tr>
+    <tr><td>식별 방법</td><td>번호 하나</td><td>프로토콜 + 로컬 IP:포트 (+ 연결되면 상대 IP:포트)</td></tr>
+    <tr><td>비유</td><td>호수</td><td>그 호수에 놓인 전화기</td></tr>
+  </tbody>
+</table>
+
+<div class="note">
+포트를 "프로세스를 식별하는 번호"라고 설명하는 글이 많지만, 정확히는 <strong>소켓을 식별하는 번호</strong>다. 포트는 프로세스가 아니라 소켓에 붙는다. 프로세스 하나가 소켓을 여러 개 가질 수 있어서 포트도 여러 개 쓸 수 있다.
+</div>
+
+<h2 id="history">배경/역사</h2>
+
+<table>
+  <thead>
+    <tr><th>시기</th><th>내용</th></tr>
+  </thead>
+  <tbody>
+    <tr><td>1980</td><td><strong>UDP(RFC 768)</strong>가 포트 번호로 수신 프로세스를 구분하는 방식을 정의</td></tr>
+    <tr><td>1981</td><td><strong>TCP(RFC 793)</strong>가 출발지·목적지 포트 쌍으로 연결을 식별 (현재는 RFC 9293)</td></tr>
+    <tr><td>1983</td><td>UC Berkeley의 <strong>4.2BSD</strong>가 <code>socket</code>, <code>bind</code>, <code>listen</code>, <code>accept</code>, <code>connect</code> 같은 <strong>Berkeley sockets API</strong>를 도입</td></tr>
+    <tr><td>이후</td><td>POSIX가 소켓 API를 표준화하고, Windows는 Winsock으로 같은 모델을 제공</td></tr>
+    <tr><td>2011</td><td><strong>RFC 6335</strong>가 포트 번호 범위(시스템·사용자·동적)와 IANA 등록 절차를 정리</td></tr>
+  </tbody>
+</table>
+
+<p>지금 쓰는 Java의 <code>Socket</code>/<code>ServerSocket</code>, Python의 <code>socket</code>, Node의 <code>net</code>은 모두 이 소켓 모델을 감싼 것이다. 언어가 달라도 개념과 호출 순서가 같은 이유다.</p>
+
+<h2 id="port">포트(Port) — 호스트 안에서 소켓을 찾는 번호</h2>
+
+<p>포트는 <strong>16비트 정수(0~65535)</strong>다. TCP, UDP 같은 전송 계층(L4) 프로토콜이 헤더에 출발지 포트와 목적지 포트를 담아서 쓴다. IP 헤더가 아니라 TCP/UDP 헤더에 있다는 점이 중요하다. HTTP 같은 애플리케이션 프로토콜이 포트를 직접 정하는 것은 아니고, 80이나 443 같은 기본 포트를 관례로 쓸 뿐이다.</p>
+
+<p>TCP와 UDP는 <strong>포트 번호 공간이 따로</strong>다. TCP 53과 UDP 53은 서로 다른 소켓이 쓴다.</p>
+
+<h3 id="s-1">포트 번호 범위</h3>
+
+<table>
+  <thead>
+    <tr><th>범위</th><th>이름</th><th>용도</th></tr>
+  </thead>
+  <tbody>
+    <tr><td>0 ~ 1023</td><td>시스템(잘 알려진) 포트</td><td>표준 서비스. Linux에서는 보통 root 또는 <code>CAP_NET_BIND_SERVICE</code> 권한이 있어야 <code>bind</code> 할 수 있다</td></tr>
+    <tr><td>1024 ~ 49151</td><td>사용자(등록) 포트</td><td>애플리케이션 서버(8080, 3306 등)</td></tr>
+    <tr><td>49152 ~ 65535</td><td>동적(임시) 포트</td><td>클라이언트가 연결할 때 OS가 자동 배정. 단 Linux 기본 임시 포트 범위는 32768 ~ 60999</td></tr>
+  </tbody>
+</table>
+
+<h3 id="s-2">자주 보는 잘 알려진 포트</h3>
+
+<table>
+  <thead>
+    <tr><th>포트</th><th>서비스</th><th>포트</th><th>서비스</th></tr>
+  </thead>
+  <tbody>
+    <tr><td>22</td><td>SSH</td><td>3306</td><td>MySQL</td></tr>
+    <tr><td>25</td><td>SMTP</td><td>5432</td><td>PostgreSQL</td></tr>
+    <tr><td>53</td><td>DNS</td><td>6379</td><td>Redis</td></tr>
+    <tr><td>80</td><td>HTTP</td><td>443</td><td>HTTPS</td></tr>
+  </tbody>
+</table>
+
+<h3 id="s-3">한 포트는 기본적으로 한 소켓만 쓴다</h3>
+
+<p>어떤 소켓이 포트를 <code>bind</code> 했다면 다른 소켓이 같은 주소·포트를 쓰려 할 때 <code>Address already in use</code>(<code>EADDRINUSE</code>) 에러가 난다. 서버를 재시작했는데 이 에러가 나는 경우가 있다. 이전 연결이 <a href="통신-프로토콜/TCP/TCP.html#close"><code>TIME_WAIT</code></a>로 남아 있으면 같은 포트를 바로 <code>bind</code> 할 수 없기 때문이고, <code>SO_REUSEADDR</code> 옵션을 켜서 푼다. 여러 프로세스가 같은 포트를 나눠 받게 하려면 <code>SO_REUSEPORT</code>를 쓴다.</p>
+
+<p>포트 번호에 <code>0</code>을 넣어 <code>bind</code> 하면 OS가 비어 있는 임시 포트를 골라 준다.</p>
+
+<h3 id="s-4">임시 포트 — 클라이언트는 번호를 고르지 않는다</h3>
+
+<p>클라이언트가 <code>connect()</code>를 부르면 OS가 비어 있는 <strong>임시 포트</strong>(예: 52000)를 자동으로 배정한다. 서버 쪽 포트(443 등)는 정해져 있어야 찾아갈 수 있지만, 클라이언트 쪽 포트는 응답만 돌려받으면 되므로 아무 번호나 괜찮다.</p>
+
+<p>Linux 기본 임시 포트 범위(32768 ~ 60999)는 약 2.8만 개다. 그래서 한 머신에서 같은 서버 IP:포트로 동시에 열 수 있는 연결 수에 한계가 있고, 짧은 연결을 대량으로 맺고 끊어 <code>TIME_WAIT</code> 소켓이 쌓이면 임시 포트가 고갈된다. 반복 통신은 연결을 재사용(커넥션 풀, keep-alive)하는 이유다.</p>
+
+<h2 id="socket">소켓(Socket) — 통신의 끝점</h2>
+
+<ul>
+  <li>같은 컴퓨터에서 실행 중이거나 서로 다른 두 시스템에서 실행 중인 두 프로세스는 <strong>소켓을 통해 통신</strong>한다.</li>
+  <li>소켓은 프로세스 간 커뮤니케이터로 작동하며, 프로세스 통신의 <strong>끝점(endpoint)</strong>으로 본다.</li>
+  <li>소켓은 OS 커널이 만들고 관리하는 객체다. 앱은 <code>socket()</code> 같은 시스템 콜로 요청하고 <strong>파일 디스크립터(fd)</strong>를 돌려받는다. 그래서 파일처럼 <code>read</code>/<code>write</code>(또는 <code>send</code>/<code>recv</code>)로 다룬다. Windows는 fd 대신 <code>SOCKET</code> 핸들을 쓴다.</li>
+  <li>주로 클라이언트-서버 애플리케이션에서 쓰고, <strong>IP 주소와 포트 번호</strong>로 이루어진 주소에 묶인다. 연결이 맺어진 소켓은 상대의 IP:포트까지 알고 있다.</li>
+</ul>
+
+<figure class="fig">
+  <img src="../../images/Cs/socket.png" alt="두 컴퓨터의 애플리케이션이 각자의 소켓(IP:포트)을 통해 네트워크로 연결된 구조">
+  <figcaption>애플리케이션은 소켓(IP:포트)을 통해서만 네트워크와 통신한다.</figcaption>
+</figure>
+
+<h3 id="s-5">소켓의 종류</h3>
+
+<table>
+  <thead>
+    <tr><th>종류</th><th>상수</th><th>특징</th><th>예</th></tr>
+  </thead>
+  <tbody>
+    <tr><td>스트림 소켓</td><td><code>SOCK_STREAM</code></td><td>연결 지향, 바이트 스트림 (TCP)</td><td>HTTP, DB 연결</td></tr>
+    <tr><td>데이터그램 소켓</td><td><code>SOCK_DGRAM</code></td><td>비연결, 메시지 단위 (UDP)</td><td>DNS, 실시간 게임</td></tr>
+    <tr><td>유닉스 도메인 소켓</td><td><code>AF_UNIX</code></td><td>같은 호스트 안의 프로세스끼리. 주소가 포트 대신 파일 경로</td><td>nginx와 php-fpm 연결</td></tr>
+  </tbody>
+</table>
+
+<p>스트림 소켓에서 <code>send</code>와 <code>recv</code>가 1:1로 대응하지 않는 이유는 <a href="통신-프로토콜/TCP/TCP-바이트-스트림.html">TCP 바이트 스트림</a>에서 다룬다.</p>
+
+<h2 id="socket-flow">소켓이 만들어지는 과정 — 서버와 클라이언트</h2>
+
+<p>서버는 <code>socket</code> → <code>bind</code> → <code>listen</code> → <code>accept</code> 순서로, 클라이언트는 <code>socket</code> → <code>connect</code> 순서로 소켓을 만든다. 아래에서 단계마다 소켓이 어떻게 생기고, 포트가 어디에 붙는지 본다.</p>
+
+<div class="ps-wrap">
+  <div class="ps-head">
+    <div class="ps-ctrl">
+      <button id="ps-prev" type="button">◀ 이전</button>
+      <button id="ps-next" type="button">다음 ▶</button>
+      <span class="ps-call" id="ps-call"></span>
+      <span class="ps-count" id="ps-count">1 / 9</span>
+    </div>
+    <p class="ps-desc" id="ps-desc"></p>
+  </div>
+  <svg class="ps-svg" viewBox="0 0 900 420" role="img" aria-label="서버와 두 클라이언트의 소켓 생성 과정">
+    <rect class="ps-host" x="20" y="30" width="330" height="170" rx="12"/>
+    <text class="ps-hostname" x="185" y="54">클라이언트 A · 10.0.0.5</text>
+    <rect class="ps-host" x="20" y="225" width="330" height="170" rx="12"/>
+    <text class="ps-hostname" x="185" y="249">클라이언트 B · 10.0.0.9</text>
+    <rect class="ps-host" x="550" y="30" width="330" height="365" rx="12"/>
+    <text class="ps-hostname" x="715" y="54">서버 · 203.0.113.7</text>
+    <text class="ps-net" x="450" y="20">네트워크</text>
+
+    <line class="ps-link" id="ps-la" x1="330" y1="111" x2="570" y2="221"/>
+    <line class="ps-link" id="ps-lb" x1="330" y1="306" x2="570" y2="316"/>
+    <text class="ps-linklabel" id="ps-ll" x="450" y="148">send / recv</text>
+
+    <g class="ps-sock" id="ps-ca"><rect x="40" y="80" width="290" height="62" rx="8"/><text class="t1" x="185" y="106"></text><text class="t2" x="185" y="128"></text></g>
+    <g class="ps-sock" id="ps-cb"><rect x="40" y="275" width="290" height="62" rx="8"/><text class="t1" x="185" y="301"></text><text class="t2" x="185" y="323"></text></g>
+    <g class="ps-sock" id="ps-sl"><rect x="570" y="80" width="290" height="62" rx="8"/><text class="t1" x="715" y="106"></text><text class="t2" x="715" y="128"></text></g>
+    <g class="ps-sock" id="ps-sa"><rect x="570" y="190" width="290" height="62" rx="8"/><text class="t1" x="715" y="216"></text><text class="t2" x="715" y="238"></text></g>
+    <g class="ps-sock" id="ps-sb"><rect x="570" y="285" width="290" height="62" rx="8"/><text class="t1" x="715" y="311"></text><text class="t2" x="715" y="333"></text></g>
+  </svg>
+</div>
+
+<script>
+(function () {
+  // set: 이 단계부터 보이거나 바뀌는 요소. 앞 단계의 상태는 그대로 이어진다.
+  var STEPS = [
+    { call: '', hl: '', set: {},
+      t: '아직 소켓이 하나도 없다. 서버 프로세스가 연결을 받으려면 먼저 소켓이라는 통신 끝점을 OS에 만들어 달라고 해야 한다.' },
+    { call: 'socket()', hl: 'sl', set: { sl: ['fd=3 · 주소 없음', '아직 IP도 포트도 없다'] },
+      t: '서버 프로세스가 <code>socket()</code>을 부르면 커널이 소켓을 만들고 파일 디스크립터(<code>fd=3</code>)를 돌려준다. 이 소켓에는 아직 IP도 포트도 없다. <strong>소켓은 포트와 별개의 객체</strong>다.' },
+    { call: 'bind(443)', hl: 'sl', set: { sl: ['fd=3 · 포트 배정됨', '0.0.0.0:443'] },
+      t: '<code>bind()</code>로 이 소켓에 포트 443을 붙인다. <strong>포트는 프로세스가 아니라 소켓에 붙는 번호</strong>다. <code>0.0.0.0</code>은 이 서버의 모든 IP로 들어오는 연결을 받겠다는 뜻이다.' },
+    { call: 'listen()', hl: 'sl', set: { sl: ['fd=3 · LISTEN', '0.0.0.0:443 · 연결 대기 중'] },
+      t: '<code>listen()</code>으로 이 소켓을 연결을 기다리는 <strong>리스닝 소켓</strong>으로 바꾼다. 이 소켓은 새 연결을 받는 문지기 역할만 하고, 데이터를 주고받지는 않는다.' },
+    { call: 'socket()', hl: 'ca', set: { ca: ['fd=3 · 주소 없음', '아직 IP도 포트도 없다'] },
+      t: '클라이언트 A 프로세스도 <code>socket()</code>으로 자기 소켓을 만든다. 클라이언트 쪽도 처음에는 주소가 없다.' },
+    { call: 'connect()', hl: 'ca', set: { ca: ['fd=3 · SYN-SENT', '10.0.0.5:52000  →  203.0.113.7:443'] },
+      t: '<code>connect()</code>를 부르면 OS가 비어 있는 <strong>임시 포트(52000)</strong>를 자동으로 배정하고, 서버 <code>203.0.113.7:443</code>으로 3-way handshake를 시작한다. 클라이언트는 자기 포트를 직접 고르지 않는다.' },
+    { call: 'accept()', hl: 'sa',
+      set: { ca: ['fd=3 · ESTABLISHED', '10.0.0.5:52000  ↔  203.0.113.7:443'], sa: ['fd=4 · ESTABLISHED', '203.0.113.7:443  ↔  10.0.0.5:52000'], la: true },
+      t: 'handshake가 끝나면 서버의 <code>accept()</code>가 연결 하나를 꺼내 <strong>새 소켓(fd=4)</strong>을 돌려준다. 이 소켓의 포트도 443이지만 상대 주소(<code>10.0.0.5:52000</code>)까지 포함해서 구분된다. 리스닝 소켓 <code>fd=3</code>은 그대로 443에서 다음 연결을 기다린다.' },
+    { call: 'connect() · accept()', hl: 'sb',
+      set: { cb: ['fd=3 · ESTABLISHED', '10.0.0.9:41000  ↔  203.0.113.7:443'], sb: ['fd=5 · ESTABLISHED', '203.0.113.7:443  ↔  10.0.0.9:41000'], lb: true },
+      t: '다른 클라이언트 B가 같은 서버 포트 443으로 접속한다. 서버에는 <strong>포트가 같은 소켓이 하나 더(fd=5)</strong> 생기고, 클라이언트 주소가 달라서 서로 구분된다. 그래서 서버는 <strong>포트 하나로 여러 클라이언트</strong>를 동시에 받는다.' },
+    { call: 'send() · recv()', hl: '', flow: true, set: {},
+      t: '데이터는 연결 소켓(<code>fd=4</code>, <code>fd=5</code>)으로 주고받는다. 리스닝 소켓은 계속 새 연결만 받는다. 연결 하나는 (출발지 IP, 출발지 포트, 목적지 IP, 목적지 포트) 네 값의 조합으로 식별한다.' }
+  ];
+
+  var IDS = ['sl', 'sa', 'sb', 'ca', 'cb'];
+  var idx = 0;
+  var prev = document.getElementById('ps-prev');
+  var next = document.getElementById('ps-next');
+  var count = document.getElementById('ps-count');
+  var desc = document.getElementById('ps-desc');
+  var call = document.getElementById('ps-call');
+  var links = { la: document.getElementById('ps-la'), lb: document.getElementById('ps-lb') };
+  var linkLabel = document.getElementById('ps-ll');
+  var els = {};
+  IDS.forEach(function (id) { els[id] = document.getElementById('ps-' + id); });
+
+  function render(n) {
+    idx = Math.max(0, Math.min(STEPS.length - 1, n));
+    // 0단계부터 현재 단계까지 상태를 차례로 덮어쓴다
+    var state = {}, k;
+    for (k = 0; k <= idx; k++) {
+      for (var key in STEPS[k].set) state[key] = STEPS[k].set[key];
+    }
+    var st = STEPS[idx];
+    IDS.forEach(function (id) {
+      var g = els[id];
+      var v = state[id];
+      var cls = 'ps-sock' + (v ? ' on' : '') + (st.hl === id ? ' hl' : '');
+      g.setAttribute('class', cls);
+      if (v) {
+        g.querySelector('.t1').textContent = v[0];
+        g.querySelector('.t2').textContent = v[1];
+      }
+    });
+    ['la', 'lb'].forEach(function (id) {
+      links[id].setAttribute('class', 'ps-link' + (state[id] ? ' on' : '') + (st.flow ? ' flow' : ''));
+    });
+    linkLabel.setAttribute('class', 'ps-linklabel' + (st.flow ? ' on' : ''));
+    count.textContent = (idx + 1) + ' / ' + STEPS.length;
+    call.textContent = st.call ? '호출: ' + st.call : '';
+    desc.innerHTML = st.t;
+    prev.disabled = idx === 0;
+    next.disabled = idx === STEPS.length - 1;
+  }
+
+  prev.addEventListener('click', function () { render(idx - 1); });
+  next.addEventListener('click', function () { render(idx + 1); });
+  render(0);
+})();
+</script>
+
+<h3 id="s-6">서버와 클라이언트 코드 (Python)</h3>
+
+<p>위 호출 순서를 그대로 옮긴 최소 예시다. 서버는 리스닝 소켓에서 <code>accept()</code>가 새 연결 소켓을 돌려준다는 점을 보면 된다.</p>
+
+<pre><code>import socket
+
+srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)  # socket(): 소켓 생성
+srv.bind(("0.0.0.0", 8080))                              # bind(): 포트를 소켓에 붙임
+srv.listen()                                             # listen(): 연결 대기 상태
+conn, addr = srv.accept()                                # accept(): 연결 소켓(새 fd) 반환
+print(addr)                                              # ('10.0.0.5', 52000) 클라이언트 IP:임시 포트
+conn.sendall(conn.recv(1024))
+conn.close()</code></pre>
+
+<pre><code>import socket
+
+c = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+c.connect(("203.0.113.7", 8080))   # 임시 포트 자동 배정 후 handshake
+print(c.getsockname())             # 내 쪽 (IP, 포트)  예: ('10.0.0.5', 52000)
+print(c.getpeername())             # 상대 쪽 (IP, 포트) 예: ('203.0.113.7', 8080)
+c.sendall(b"hi")</code></pre>
+
+<h3 id="s-7">bind 주소 — 어디서 오는 연결을 받을까</h3>
+
+<p><code>bind</code>에 넣는 IP는 "어느 쪽 인터페이스로 들어온 연결을 받을지"를 정한다. 이 값을 잘못 잡아 접속이 안 되는 경우가 흔하다.</p>
+
+<table>
+  <thead>
+    <tr><th>bind 주소</th><th>받는 범위</th><th>용도</th></tr>
+  </thead>
+  <tbody>
+    <tr><td><code>0.0.0.0</code></td><td>이 호스트의 모든 IP로 들어오는 연결</td><td>외부 접속을 받는 서버</td></tr>
+    <tr><td><code>127.0.0.1</code></td><td>같은 호스트 안(loopback)에서 온 연결만</td><td>로컬 전용 서비스</td></tr>
+    <tr><td>특정 IP (예: <code>10.0.0.5</code>)</td><td>그 IP로 들어온 연결만</td><td>인터페이스를 지정할 때</td></tr>
+  </tbody>
+</table>
+
+<p>서버가 <code>127.0.0.1</code>에 bind 되어 있으면 다른 머신에서는 접속할 수 없다. 컨테이너 안의 앱이 <code>localhost</code>에만 bind 해서 밖에서 안 보이는 것이 대표적인 원인이다.</p>
+
+<h2 id="multi-conn">하나의 포트로 여러 클라이언트를 받는 방법</h2>
+
+<p>서버는 포트 443 하나로 수천 명의 클라이언트를 받는다. 비결은 <strong>리스닝 소켓</strong>과 <strong>연결 소켓</strong>을 나눠 쓰는 것이다.</p>
+
+<div class="analogy">
+회사 대표번호(리스닝 소켓)로 전화가 오면, 교환원이 통화마다 별도 회선(연결 소켓)을 새로 열어 연결해 준다. 대표번호는 그대로 다음 전화를 기다리고, 통화 내용은 각 회선으로만 오간다.
+</div>
+
+<table>
+  <thead>
+    <tr><th>fd</th><th>종류</th><th>로컬 주소</th><th>원격 주소</th></tr>
+  </thead>
+  <tbody>
+    <tr><td>3</td><td>리스닝 (LISTEN)</td><td>0.0.0.0:443</td><td>없음</td></tr>
+    <tr><td>4</td><td>연결 (ESTABLISHED)</td><td>203.0.113.7:443</td><td>10.0.0.5:52000</td></tr>
+    <tr><td>5</td><td>연결 (ESTABLISHED)</td><td>203.0.113.7:443</td><td>10.0.0.9:41000</td></tr>
+  </tbody>
+</table>
+
+<p>세 소켓 모두 로컬 포트는 443이다. 그런데도 충돌하지 않는 것은 연결 소켓이 <strong>상대 주소까지 포함해서</strong> 구분되기 때문이다. 패킷이 들어오면 커널은 먼저 (출발지 IP, 출발지 포트, 목적지 IP, 목적지 포트)가 일치하는 연결 소켓을 찾고, 없으면 새 연결 요청(SYN)으로 보고 리스닝 소켓에 넘긴다.</p>
+
+<h3 id="s-8">연결을 구분하는 네 가지 값</h3>
+
+<table>
+  <thead>
+    <tr><th>연결</th><th>출발지 IP</th><th>출발지 포트</th><th>목적지 IP</th><th>목적지 포트</th></tr>
+  </thead>
+  <tbody>
+    <tr><td>클라이언트 A → 서버</td><td>10.0.0.5</td><td>52000</td><td>203.0.113.7</td><td>443</td></tr>
+    <tr><td>클라이언트 B → 서버</td><td>10.0.0.9</td><td>41000</td><td>203.0.113.7</td><td>443</td></tr>
+    <tr><td>클라이언트 A → 서버 (두 번째 연결)</td><td>10.0.0.5</td><td><strong>52001</strong></td><td>203.0.113.7</td><td>443</td></tr>
+  </tbody>
+</table>
+
+<p>같은 클라이언트가 같은 서버로 연결을 한 번 더 열어도 임시 포트가 달라 다른 연결이 된다. 서버가 받을 수 있는 동시 연결 수는 클라이언트 IP:포트 조합이 사실상 무한이라 이론상 제한이 없고, 실제로는 프로세스의 파일 디스크립터 한도(<code>ulimit -n</code>)와 메모리가 한계다.</p>
+
+<h3 id="s-9">내 서버의 소켓 확인하기 (Linux)</h3>
+
+<pre><code>ss -tnlp                                      # LISTEN 중인 소켓(= 열린 포트)과 프로세스
+ss -tn                                        # 연결된 소켓의 Local / Peer 주소
+lsof -i :8080                                 # 이 포트를 쓰는 프로세스
+cat /proc/sys/net/ipv4/ip_local_port_range    # 임시 포트 범위</code></pre>
+
+<h2 id="summary">정리</h2>
+
+<ul>
+  <li><strong>포트</strong> = 한 호스트 안에서 소켓을 찾는 16비트 번호. 프로세스가 아니라 <strong>소켓에 붙는다.</strong></li>
+  <li><strong>소켓</strong> = OS가 만든 통신 끝점. 앱은 fd로 받아 <code>send</code>/<code>recv</code>로 쓴다.</li>
+  <li>서버는 <code>socket → bind → listen → accept</code>, 클라이언트는 <code>socket → connect</code>.</li>
+  <li>클라이언트 포트는 OS가 <strong>임시 포트</strong>로 자동 배정한다.</li>
+  <li>서버는 <strong>리스닝 소켓</strong> 하나로 기다리고, <code>accept</code>마다 <strong>연결 소켓</strong>이 새로 생긴다. 한 포트로 여러 클라이언트를 받는 이유다.</li>
+  <li>연결은 (출발지 IP, 출발지 포트, 목적지 IP, 목적지 포트) 네 값으로 식별한다.</li>
+</ul>
+
+<h2 id="related" class="related-h">관련 문서</h2>
+<ul class="related">
+  <li><a href="통신-프로토콜/TCP/TCP.html">TCP</a> — 소켓 위에서 동작하는 연결 지향 프로토콜, handshake와 TIME_WAIT</li>
+  <li><a href="통신-프로토콜/TCP/TCP-바이트-스트림.html">TCP 바이트 스트림</a> — <code>send</code>/<code>recv</code>와 메시지 경계</li>
+  <li><a href="네트워크-모델/TCP-IP-Model.md">TCP-IP-Model</a> — 포트가 쓰이는 전송 계층의 위치</li>
+  <li><a href="네트워크-모델/OSI.md">OSI</a> — 7계층 모델에서의 전송 계층</li>
+  <li><a href="통신-프로토콜/IP.html">IP</a> — 호스트를 찾는 주소 (포트는 그 호스트 안에서 찾는다)</li>
+  <li><a href="방화벽.md">방화벽</a> — 포트 단위로 연결을 허용·차단하는 곳</li>
+  <li><a href="../../Linux/네트워크/tcpdump.md">tcpdump</a> — 패킷의 출발지·목적지 포트를 직접 관찰</li>
+</ul>
+
+<h2 id="refs">출처</h2>
+<ul class="refs">
+  <li><a href="https://www.baeldung.com/cs/port-vs-socket">Baeldung — Port vs Socket</a></li>
+  <li><a href="https://www.rfc-editor.org/rfc/rfc6335">RFC 6335 — IANA Procedures for the Management of the Service Name and Transport Protocol Port Number Registry (2011)</a></li>
+  <li><a href="https://www.rfc-editor.org/rfc/rfc9293">RFC 9293 — Transmission Control Protocol (2022)</a></li>
+</ul>
+
+</main>
+</body>
+</html>
