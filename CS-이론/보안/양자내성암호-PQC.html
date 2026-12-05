@@ -1,0 +1,605 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>양자내성암호(PQC) — 양자컴퓨터 시대의 암호 교체</title>
+<style>
+  :root {
+    --bg: #fafaf7;
+    --card: #ffffff;
+    --text: #1f2328;
+    --muted: #59636e;
+    --line: #d8dee4;
+    --accent: #0969da;
+    --accent-soft: #ddf4ff;
+    --purple: #8250df;
+    --ok: #1a7f37;
+    --ok-soft: #dafbe1;
+    --warn: #cf222e;
+    --warn-soft: #ffebe9;
+    --amber: #9a6700;
+    --amber-soft: #fff8c5;
+    --code-bg: #f6f8fa;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif;
+    line-height: 1.75;
+    font-size: 16px;
+  }
+  main { max-width: 860px; margin: 0 auto; padding: 48px 24px 96px; }
+  h1 { font-size: 2rem; margin: 0 0 8px; line-height: 1.3; }
+  h2 { font-size: 1.4rem; margin: 56px 0 16px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 1.12rem; margin: 32px 0 12px; }
+  p { margin: 12px 0; }
+  a { color: var(--accent); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  .meta { color: var(--muted); font-size: 0.92rem; margin-bottom: 24px; }
+  .toc { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 14px 22px; margin: 0 0 24px; font-size: 0.95rem; }
+  .toc ol { margin: 6px 0; padding-left: 20px; }
+  .toc ol ol { margin: 2px 0; }
+  .toc li { margin: 2px 0; }
+  .lead { background: var(--card); border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 10px; padding: 18px 22px; margin: 20px 0; }
+  .analogy { background: var(--accent-soft); border-radius: 10px; padding: 14px 18px; margin: 16px 0; color: #0a3069; }
+  .analogy::before { content: "비유"; display: inline-block; font-weight: 700; background: var(--accent); color: #fff; border-radius: 4px; padding: 0 8px; margin-right: 10px; font-size: 0.85rem; }
+  .warn-box { background: var(--warn-soft); border-radius: 10px; padding: 14px 18px; margin: 16px 0; }
+  .note-box { background: var(--amber-soft); border-radius: 10px; padding: 14px 18px; margin: 16px 0; }
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; background: var(--card); border-radius: 10px; overflow: hidden; font-size: 0.93rem; }
+  th, td { padding: 9px 13px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+  th { background: #f0f3f6; font-weight: 650; }
+  tr:last-child td { border-bottom: none; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  code { font-family: "SF Mono", Menlo, Consolas, monospace; font-size: 0.9em; background: var(--code-bg); padding: 2px 6px; border-radius: 4px; }
+  pre { background: #151b23; color: #e6edf3; padding: 18px 20px; border-radius: 10px; overflow-x: auto; font-size: 0.88rem; line-height: 1.6; margin: 16px 0; }
+  pre code { background: none; padding: 0; color: inherit; }
+  .tag { display: inline-block; border-radius: 999px; padding: 1px 10px; font-size: 0.82rem; font-weight: 600; white-space: nowrap; }
+  .tag.ok { background: var(--ok-soft); color: var(--ok); }
+  .tag.no { background: var(--warn-soft); color: var(--warn); }
+  .tag.mid { background: var(--amber-soft); color: var(--amber); }
+
+  .timeline { list-style: none; margin: 16px 0; padding: 0 0 0 18px; border-left: 3px solid var(--line); }
+  .timeline li { position: relative; margin: 0 0 14px; padding-left: 14px; }
+  .timeline li::before { content: ""; position: absolute; left: -26px; top: 9px; width: 11px; height: 11px; border-radius: 50%; background: var(--accent); border: 2px solid var(--bg); }
+  .timeline li.now::before { background: var(--warn); }
+  .timeline .yr { font-weight: 700; color: var(--accent); margin-right: 8px; white-space: nowrap; }
+  .timeline li.now .yr { color: var(--warn); }
+
+  .fig { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px 14px 12px; margin: 20px 0; }
+  .fig .caption { color: var(--muted); font-size: 0.88rem; margin: 0 0 6px 6px; }
+  svg.dia { width: 100%; height: auto; display: block; }
+  svg.dia text { font-family: inherit; }
+  svg.dia .lane { fill: #f6f8fa; stroke: var(--line); stroke-width: 1.5; }
+  svg.dia .lanename { font-size: 14px; font-weight: 700; text-anchor: middle; fill: var(--text); }
+  svg.dia .lanesub { font-size: 12px; text-anchor: middle; fill: var(--muted); }
+  svg.dia .wire { stroke: #d0d7de; stroke-width: 3; stroke-dasharray: 6 6; }
+  svg.dia .wirelbl { font-size: 12px; text-anchor: middle; fill: var(--muted); }
+  svg.dia .piece { transition: transform 0.6s ease, opacity 0.5s ease; }
+  svg.dia .piece rect { fill: #fff; stroke-width: 2; }
+  svg.dia .piece text { font-size: 13.5px; font-weight: 700; text-anchor: middle; }
+  svg.dia .piece.pub rect { stroke: var(--accent); fill: var(--accent-soft); }
+  svg.dia .piece.pub text { fill: #0a3069; }
+  svg.dia .piece.sec rect { stroke: var(--purple); fill: #f3ebff; }
+  svg.dia .piece.sec text { fill: var(--purple); }
+  svg.dia .piece.key rect { stroke: var(--ok); fill: var(--ok-soft); }
+  svg.dia .piece.key text { fill: var(--ok); }
+  svg.dia .eve { font-size: 12px; fill: var(--warn); text-anchor: middle; }
+  .ctrl { display: flex; align-items: center; gap: 12px; justify-content: center; margin-top: 8px; }
+  .ctrl button { font: inherit; font-size: 0.9rem; padding: 6px 14px; border-radius: 8px; border: 1px solid var(--line); background: #fff; cursor: pointer; }
+  .ctrl button:disabled { opacity: 0.4; cursor: default; }
+  .ctrl span { font-size: 0.9rem; color: var(--muted); min-width: 4em; text-align: center; }
+  .step-text { background: var(--code-bg); border-radius: 8px; padding: 12px 16px; margin: 12px 4px 0; font-size: 0.95rem; min-height: 4.6em; }
+
+  /* 크기 막대 */
+  .bars { margin: 8px 6px 4px; }
+  .bar-row { display: flex; align-items: center; gap: 12px; margin: 7px 0; }
+  .bar-label { width: 190px; font-size: 0.86rem; color: var(--muted); flex-shrink: 0; }
+  .bar-track { flex: 1; background: #f0f3f6; border-radius: 6px; height: 24px; position: relative; }
+  .bar-fill { height: 100%; border-radius: 6px; min-width: 3px; }
+  .bar-fill.cl { background: #8c959f; }
+  .bar-fill.pq { background: var(--accent); }
+  .bar-fill.hb { background: var(--purple); }
+  .bar-val { font-size: 0.82rem; font-weight: 600; margin-left: 8px; position: absolute; top: 2px; white-space: nowrap; }
+
+  .sources { font-size: 0.9rem; color: var(--muted); margin-top: 40px; padding-top: 16px; border-top: 1px solid var(--line); }
+  .sources ul { margin: 6px 0; padding-left: 20px; }
+  .related li { margin: 6px 0; }
+
+  @media (prefers-reduced-motion: reduce) { svg.dia .piece { transition: none; } }
+</style>
+</head>
+<body>
+<main>
+
+<h1>양자내성암호(PQC) — 양자컴퓨터 시대의 암호 교체</h1>
+<div class="meta">최종 업데이트: 2026-12-05 | NIST FIPS 203·204·205(2024-08), NIST IR 8547 최종본(2026-10) 기준</div>
+
+<nav class="toc" aria-label="목차">
+  <strong>목차</strong>
+  <ol>
+    <li><a href="#concept">개념</a></li>
+    <li><a href="#history">배경/역사</a>
+      <ol>
+        <li><a href="#timeline">연표</a></li>
+        <li><a href="#news">2026년 12월 소동, 무엇이 사실인가</a></li>
+      </ol>
+    </li>
+    <li><a href="#structure">핵심 구조 / 동작 원리</a>
+      <ol>
+        <li><a href="#threat">① 무엇이 깨지고 무엇이 안 깨지나</a></li>
+        <li><a href="#families">② PQC를 떠받치는 수학 4계열</a></li>
+        <li><a href="#standards">③ 표준 알고리즘</a></li>
+        <li><a href="#kem">④ 키 교환: KEM이 DH와 다른 점</a></li>
+        <li><a href="#hybrid">⑤ 하이브리드: 기존 + PQC를 함께</a></li>
+        <li><a href="#sig">⑥ 서명·인증서가 더 어렵다</a></li>
+      </ol>
+    </li>
+    <li><a href="#compare">비교 / 선택 기준</a>
+      <ol>
+        <li><a href="#vs-classic">기존 공개키 암호와의 차이</a></li>
+        <li><a href="#size">크기가 병목이다</a></li>
+        <li><a href="#deadline">언제까지 바꿔야 하나</a></li>
+        <li><a href="#todo">백엔드 개발자는 무엇을 준비하나</a></li>
+      </ol>
+    </li>
+    <li><a href="#related">관련 문서</a></li>
+  </ol>
+</nav>
+
+<h2 id="concept">개념</h2>
+
+<div class="lead">
+<strong>양자내성암호(PQC, Post-Quantum Cryptography)</strong>는 <strong>양자컴퓨터로도 풀기 어렵다고 믿어지는 수학 문제</strong>에 기대어 만든 공개키 암호다.
+지금 인터넷 보안의 뼈대인 RSA와 타원곡선(ECC)은 양자컴퓨터의 Shor 알고리즘에 취약하기 때문에, 키 교환과 전자서명 부분을 새 알고리즘으로 교체하는 것이 PQC의 핵심이다.
+</div>
+
+<div class="analogy">
+자물쇠 종류를 바꾸는 일이다. 지금 쓰는 자물쇠(RSA·ECC)는 "특수 만능열쇠(양자컴퓨터)"가 나오면 열린다고 알려져 있다. 그 열쇠가 아직 없는데도 서둘러 바꾸는 이유는, 도둑이 <strong>잠긴 금고째 지금 훔쳐 두었다가 만능열쇠가 생기면 여는</strong> 방법이 있기 때문이다.
+</div>
+
+<ul>
+  <li><strong>"양자"가 위협이다, "AI"가 위협인 것이 아니다</strong>: PQC는 양자컴퓨터에 대한 대응이다. AI가 소프트웨어 버그를 잘 찾는 문제와는 다른 이야기다. 다만 2026년 말에는 AI가 암호 수학 연구를 가속한다는 새 변수가 생겼다(<a href="#news">아래 정리</a>).</li>
+  <li><strong>바꾸는 대상은 일부</strong>: 공개키 방식(키 교환·서명)이 대상이다. AES 같은 대칭키와 SHA-2 같은 해시는 키·출력 길이를 늘리는 정도로 대응한다.</li>
+  <li><strong>급한 이유는 "지금 수집, 나중에 해독"</strong>(harvest now, decrypt later): 오래 비밀이어야 하는 데이터는 양자컴퓨터가 나오기 전에 이미 지켜져야 한다.</li>
+  <li><strong>대가는 크기와 이전 비용</strong>: PQC는 키·서명이 훨씬 크고, 전 세계 시스템의 알고리즘을 바꿔 끼워야 한다.</li>
+</ul>
+
+<h2 id="history">배경/역사</h2>
+
+<p>PQC는 "새 암호가 더 좋아서"가 아니라 <strong>기존 공개키 암호의 수학적 기반이 양자컴퓨터 앞에서 무너진다는 증명이 1994년에 나왔기 때문</strong>에 등장했다. 암호 시스템은 전체를 교체하는 데 10~20년이 걸린 전례가 있어서, 위협이 현실이 되기 한참 전에 시작해야 한다.</p>
+
+<h3 id="timeline">연표</h3>
+
+<ul class="timeline">
+  <li><span class="yr">1994</span><strong>Shor 알고리즘</strong> — Peter Shor가 양자컴퓨터에서 소인수분해와 이산로그를 다항 시간에 푸는 알고리즘을 발표(FOCS 1994, 확장판은 SIAM J. Computing 1997). 고전 컴퓨터의 최선 방법(수체 체)은 준지수 시간이라, 충분히 큰 양자컴퓨터가 있다면 RSA·DH·ECDH가 모두 위험해진다.</li>
+  <li><span class="yr">2019</span><strong>Gidney·Ekerå 추정</strong> — RSA-2048을 약 <strong>2,000만 개의 잡음 있는 큐비트</strong>로 8시간 안에 분해할 수 있다는 자원 추정.</li>
+  <li><span class="yr">2024-08</span><strong>NIST 표준 3종 확정</strong> — FIPS 203(ML-KEM), FIPS 204(ML-DSA), FIPS 205(SLH-DSA). NIST는 이 표준을 "지금 바로 사용할 수 있고 사용해야 한다"고 밝혔다.</li>
+  <li><span class="yr">2025-03</span><strong>HQC 선정</strong> — 격자가 아닌 코드 기반 키 교환 알고리즘을 예비 수단으로 선정.</li>
+  <li><span class="yr">2025-05</span><strong>Gidney, 추정치 대폭 하향</strong> — RSA-2048을 <strong>100만 개 미만</strong>의 잡음 큐비트로 <strong>1주일 미만</strong>에 분해 가능하다는 논문(arXiv:2505.15917). 큐비트는 약 20배 줄고 시간은 늘었다. 여전히 지금의 양자컴퓨터와는 거리가 멀다.</li>
+  <li><span class="yr">2025-10</span><strong>웹 트래픽의 과반이 PQ 키 교환 사용</strong> — Cloudflare 보고. 주요 브라우저(Chrome·Firefox·Apple 등)가 하이브리드 방식을 기본으로 켰다.</li>
+  <li><span class="yr">2026-06</span><strong>미국 행정명령 14412</strong> — "Securing the Nation Against Advanced Cryptographic Attacks". 연방기관의 PQC 전환을 앞당기는 정책 틀(CISA 공동성명에서 6월 서명으로 언급).</li>
+  <li><span class="yr">2026-10-27</span><strong>NIST IR 8547 최종본</strong> — 양자에 취약한 알고리즘의 폐기 일정 확정.</li>
+  <li class="now"><span class="yr">2026-12</span><strong>소동</strong> — 11월 30일~12월 1일 Anthropic의 격자 문제 수학 논문, 12월 2일 미 ONCD·NSA·CISA 공동성명, 12월 3일 Cloudflare의 일정 앞당김(2029→2027).</li>
+</ul>
+
+<h3 id="news">2026년 12월 소동, 무엇이 사실인가</h3>
+
+<p>"AI 때문에 다 해킹된다", "미국이 2031년까지 바꾸라고 한다", "Cloudflare가 난리"라는 말이 한꺼번에 돌았다. 원문을 확인한 범위에서 구분하면 다음과 같다.</p>
+
+<table>
+  <thead>
+    <tr><th>소문</th><th>확인 결과</th><th>근거</th></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>미국 정부가 2031년까지 교체하라고 한다</td>
+      <td><span class="tag ok">사실, 단 범위가 좁다</span><br>
+        <strong>연방정부 중 가장 민감한 시스템</strong>(고가치 자산·고영향 시스템)이 대상이다. 키 교환은 <strong>2030-12-31</strong>, 디지털 서명은 <strong>2031-12-31</strong>까지 PQC로 옮겨야 한다. 민간 일반에 직접 적용되는 기한은 아니다.</td>
+      <td>NIST IR 8547 최종본(2026-10), 행정명령 14412, OMB 메모 M-26-15</td>
+    </tr>
+    <tr>
+      <td>AI 때문에 현재 암호가 다 뚫린다</td>
+      <td><span class="tag no">과장</span><br>
+        정부 공동성명(2026-12-02)은 "최신 AI 모델이 풀리지 않던 수학 문제를 풀었고, 일부 암호의 보안에 영향을 주는 발견이 있었다"면서도 이것이 현재 암호에 <strong>"즉각적이고 광범위한 위협"은 아니라고</strong> 평가했다. 대신 인프라를 서둘러 업그레이드하라고 촉구했다.</td>
+      <td>CISA·NSA·ONCD 공동성명(2026-12-02)</td>
+    </tr>
+    <tr>
+      <td>PQC도 AI에게 깨졌다</td>
+      <td><span class="tag no">확인되지 않음</span><br>
+        Cloudflare 설명에 따르면 Anthropic이 낸 격자 문제 관련 논문 4편은 <strong>순수 이론</strong>이고 ML-KEM·ML-DSA의 근본 결함을 뜻하지 않는다. 알고리즘은 실용 파라미터에서 은하계 자원이 필요한 "galactic algorithm"이며, 양자 쪽 구현도 최소 수십억 논리 큐비트가 필요하다고 한다. 다만 "보안 마진을 조금 깎을 수는 있다"는 입장이다.</td>
+      <td>Cloudflare 블로그(2026-12-01, 12-03 갱신). <strong>Anthropic 원문은 이번 조사에서 찾지 못했다.</strong> Cloudflare의 요약에 기댄 내용이다.</td>
+    </tr>
+    <tr>
+      <td>Cloudflare가 일정을 앞당겼다</td>
+      <td><span class="tag ok">사실</span><br>
+        전체 시스템의 PQC 전환 목표를 <strong>2029에서 2027로</strong> 당겼다. 이미 사람 트래픽의 약 73%가 PQ 암호화를 쓴다. 사유는 양자컴퓨터 위험 외에 "AI가 가속하는 연구"를 새로 들었다.</td>
+      <td>Cloudflare "Project Quantum Leap"(2026-12-03)</td>
+    </tr>
+  </tbody>
+</table>
+
+<div class="note-box">
+이 소동에서 배울 점은 "양자컴퓨터가 곧 온다"가 아니라 <strong>"암호 수학의 보안 수준을 평가하는 속도가 AI로 빨라졌다"</strong>는 것이다. Cloudflare의 표현대로 AI가 시스템이 안전한지 여부를 바꾸지는 않고, <em>정확한 보안 수준을 얼마나 빨리 알게 되느냐</em>를 바꾼다. 그래서 알고리즘을 쉽게 교체할 수 있는 구조(crypto-agility)가 더 중요해진다.
+</div>
+
+<h2 id="structure">핵심 구조 / 동작 원리</h2>
+
+<h3 id="threat">① 무엇이 깨지고 무엇이 안 깨지나</h3>
+
+<p>결론부터 말하면 <strong>"공개키 방식은 깨지고, 대칭키·해시는 키를 키우면 버틴다."</strong> 두 양자 알고리즘이 서로 다른 강도로 작용하기 때문이다.</p>
+
+<table>
+  <thead>
+    <tr><th>양자 알고리즘</th><th>겨냥하는 것</th><th>효과</th><th>영향받는 암호</th><th>대응</th></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><strong>Shor</strong> (1994)</td>
+      <td>소인수분해, 이산로그</td>
+      <td>다항 시간. 사실상 <strong>완전히 깨짐</strong></td>
+      <td>RSA, 유한체 DH, ECDH, ECDSA, EdDSA</td>
+      <td><strong>교체 필요</strong> (PQC)</td>
+    </tr>
+    <tr>
+      <td><strong>Grover</strong></td>
+      <td>무차별 대입 탐색</td>
+      <td>탐색 횟수가 제곱근으로 줄어듦. <strong>보안 강도가 절반</strong></td>
+      <td>AES, SHA-2 등 대칭키·해시</td>
+      <td>키를 2배로 (AES-128 → AES-256). 교체 불필요</td>
+    </tr>
+  </tbody>
+</table>
+
+<p><strong>즉시 풀이</strong>: "다항 시간"은 입력이 커져도 계산량이 완만하게만 느는 것이고, "제곱근 속도"는 경우의 수 2<sup>128</sup>을 2<sup>64</sup>번으로 줄이는 정도다. 전자는 알고리즘이 문제 구조를 통째로 무너뜨리는 것이고, 후자는 그저 무차별 대입이 빨라지는 것이다.</p>
+
+<div class="warn-box">
+<strong>흔한 오해</strong>: "양자컴퓨터가 오면 모든 암호가 깨진다"는 틀렸다. 이 저장소의 <a href="SHA-256.md">SHA-256</a>, <a href="HMAC.md">HMAC</a>, <a href="비밀번호-해싱.md">비밀번호 해싱</a>은 구조가 그대로 유지되고, AES-256도 버틴다. 바뀌는 곳은 <strong>인증서·TLS 키 교환·SSH 키·JWT 서명</strong>처럼 공개키가 쓰이는 지점이다.
+</div>
+
+<h3 id="families">② PQC를 떠받치는 수학 4계열</h3>
+
+<p>PQC는 "양자컴퓨터가 빠르게 풀 방법을 모르는 문제"를 골라 쓴다. 한 가지 수학에 모든 것을 걸지 않으려고 <strong>서로 다른 계열을 여러 개 표준화</strong>한다.</p>
+
+<table>
+  <thead>
+    <tr><th>계열</th><th>어려운 문제 (쉬운 설명)</th><th>대표 알고리즘</th><th>특징</th></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><strong>격자 기반</strong><br>(Lattice)</td>
+      <td><strong>LWE</strong>: 연립방정식에 작은 잡음이 섞이면 비밀값 복원이 어려워진다. 눈금이 조금씩 틀린 자로 잰 값들만 보고 원래 길이를 알아내는 것과 비슷하다</td>
+      <td>ML-KEM, ML-DSA, (Falcon)</td>
+      <td>키·서명이 비교적 작고 빠르다. <strong>현재 주력</strong>. 표준 두 개가 같은 수학(Module-LWE)에 기댄다는 점은 위험 집중이기도 하다</td>
+    </tr>
+    <tr>
+      <td><strong>해시 기반</strong></td>
+      <td>해시 함수의 역상·충돌 저항성 <em>하나</em>에만 기댄다</td>
+      <td>SLH-DSA (SPHINCS+), XMSS</td>
+      <td>가정이 가장 보수적이라 믿음이 크다. 대신 <strong>서명이 매우 크다</strong></td>
+    </tr>
+    <tr>
+      <td><strong>코드 기반</strong></td>
+      <td>오류 정정 부호에서 잡음 섞인 코드워드를 복호하기 어렵다</td>
+      <td>HQC, Classic McEliece</td>
+      <td>McEliece는 40년 넘게 버텼지만 공개키가 매우 크다. HQC는 격자와 <strong>다른 수학</strong>의 예비 수단</td>
+    </tr>
+    <tr>
+      <td><strong>동형사상 기반</strong><br>(Isogeny)</td>
+      <td>타원곡선 사이의 사상(map)을 찾기 어렵다</td>
+      <td>SIKE(폐기), CSIDH, SQIsign</td>
+      <td>SIDH/SIKE는 <strong>2022년에 고전 컴퓨터로 깨졌다</strong>. "새 암호는 신중하게 검증해야 한다"는 대표 사례</td>
+    </tr>
+  </tbody>
+</table>
+
+<h3 id="standards">③ 표준 알고리즘</h3>
+
+<p>NIST 표준은 용도로 나뉜다. <strong>키를 나누는 것(KEM)</strong>과 <strong>서명하는 것</strong> 두 갈래다.</p>
+
+<table>
+  <thead>
+    <tr><th>이름</th><th>기반</th><th>용도</th><th>상태</th><th>대체 대상</th></tr>
+  </thead>
+  <tbody>
+    <tr><td><strong>ML-KEM</strong> (FIPS 203, 구 Kyber)</td><td>격자 (Module-LWE)</td><td>키 교환(KEM)</td><td><span class="tag ok">확정 2024-08</span></td><td>ECDH, DH, RSA 키 교환</td></tr>
+    <tr><td><strong>ML-DSA</strong> (FIPS 204, 구 Dilithium)</td><td>격자 (Module-LWE, Module-SIS)</td><td>전자서명</td><td><span class="tag ok">확정 2024-08</span></td><td>RSA, ECDSA, EdDSA 서명</td></tr>
+    <tr><td><strong>SLH-DSA</strong> (FIPS 205, 구 SPHINCS+)</td><td>해시</td><td>전자서명</td><td><span class="tag ok">확정 2024-08</span></td><td>ML-DSA의 보수적 예비 수단</td></tr>
+    <tr><td><strong>FN-DSA</strong> (구 Falcon, FIPS 206 예정)</td><td>격자 (NTRU)</td><td>전자서명</td><td><span class="tag mid">초안·진행 중</span></td><td>서명 크기를 줄여야 하는 곳</td></tr>
+    <tr><td><strong>HQC</strong></td><td>코드</td><td>키 교환(KEM)</td><td><span class="tag mid">2025-03 선정, 표준화 진행</span></td><td>ML-KEM의 예비 수단 (다른 수학)</td></tr>
+  </tbody>
+</table>
+
+<p>ML-KEM에는 <strong>세 가지 파라미터</strong>가 있다. 이름의 숫자가 클수록 안전 강도가 높고 크기도 커진다. 보안 범주는 512가 1, 768이 3, 1024가 5다. 대부분의 현업 배포는 <strong>ML-KEM-768</strong>을 쓴다. ML-DSA는 44, 65, 87이 각각 범주 2, 3, 5에 해당한다.</p>
+
+<h3 id="kem">④ 키 교환: KEM이 DH와 다른 점</h3>
+
+<p>기존 키 교환(DH·ECDH)은 <strong>양쪽이 각자 값을 내고 수학적으로 같은 비밀을 계산</strong>한다. PQC의 <strong>KEM(Key Encapsulation Mechanism)</strong>은 <strong>한쪽이 비밀을 만들어 상대 공개키로 "캡슐"에 넣어 보내는</strong> 방식이다. 이 차이를 알아야 ML-KEM을 TLS 핸드셰이크에 끼울 때 무엇이 바뀌는지 보인다.</p>
+
+<div class="analogy">
+DH는 두 사람이 각자 색을 섞어 같은 색을 얻는 방식이다. KEM은 <strong>"열린 자물쇠(공개키)를 상대에게 보내면, 상대가 비밀 쪽지를 넣고 자물쇠를 채워 돌려보내는"</strong> 방식이다. 자물쇠 열쇠(비밀키)를 가진 쪽만 쪽지를 꺼낸다.
+</div>
+
+<div class="fig">
+  <p class="caption">▶ "다음"을 눌러 ML-KEM 키 교환을 한 단계씩 따라가 보세요 (ek: encapsulation key, dk: decapsulation key, ct: ciphertext)</p>
+  <svg class="dia" viewBox="0 0 900 290" role="img" aria-label="ML-KEM 키 교환: 클라이언트가 공개키 ek를 보내면 서버가 공유 비밀 K와 암호문 ct를 만들어 돌려보내고, 클라이언트가 dk로 ct를 열어 같은 K를 얻는 과정">
+    <rect class="lane" x="10" y="40" width="270" height="230" rx="12"/>
+    <rect class="lane" x="620" y="40" width="270" height="230" rx="12"/>
+    <text class="lanename" x="145" y="30">클라이언트</text>
+    <text class="lanename" x="755" y="30">서버</text>
+    <line class="wire" x1="290" y1="150" x2="610" y2="150"/>
+    <text class="wirelbl" x="450" y="120">공개된 네트워크 (도청자가 보는 구간)</text>
+    <text class="eve" id="eve" x="450" y="255" style="opacity:0"></text>
+
+    <g class="piece sec" id="pc-dk" style="opacity:0"><rect width="150" height="38" rx="8"/><text x="75" y="24">dk (비밀키)</text></g>
+    <g class="piece pub" id="pc-ek" style="opacity:0"><rect width="150" height="38" rx="8"/><text x="75" y="24">ek (공개키)</text></g>
+    <g class="piece pub" id="pc-ekw" style="opacity:0"><rect width="150" height="38" rx="8"/><text x="75" y="24">ek 전송</text></g>
+    <g class="piece pub" id="pc-eks" style="opacity:0"><rect width="150" height="38" rx="8"/><text x="75" y="24">ek 받음</text></g>
+    <g class="piece pub" id="pc-cts" style="opacity:0"><rect width="150" height="38" rx="8"/><text x="75" y="24">ct (캡슐)</text></g>
+    <g class="piece key" id="pc-ks" style="opacity:0"><rect width="150" height="38" rx="8"/><text x="75" y="24">K (공유 비밀)</text></g>
+    <g class="piece pub" id="pc-ctw" style="opacity:0"><rect width="150" height="38" rx="8"/><text x="75" y="24">ct 전송</text></g>
+    <g class="piece pub" id="pc-ctc" style="opacity:0"><rect width="150" height="38" rx="8"/><text x="75" y="24">ct 받음</text></g>
+    <g class="piece key" id="pc-kc" style="opacity:0"><rect width="150" height="38" rx="8"/><text x="75" y="24">K (공유 비밀)</text></g>
+  </svg>
+  <div class="ctrl">
+    <button id="kem-prev" type="button">◀ 이전</button>
+    <span id="kem-count">1 / 6</span>
+    <button id="kem-next" type="button">다음 ▶</button>
+  </div>
+  <p class="step-text" id="kem-text"></p>
+</div>
+
+<table>
+  <thead>
+    <tr><th></th><th>ECDH (기존)</th><th>ML-KEM</th></tr>
+  </thead>
+  <tbody>
+    <tr><td>방식</td><td>양쪽이 공개값을 교환하고 <strong>같은 값을 계산</strong></td><td>한쪽이 <strong>비밀을 캡슐에 넣어</strong> 전달 (Encaps/Decaps)</td></tr>
+    <tr><td>오가는 값</td><td>양쪽 공개값 (각 32바이트급)</td><td>ek(공개키) → ←ct(암호문). 크기가 <strong>수십 배</strong> 크다</td></tr>
+    <tr><td>비대칭성</td><td>대칭적. 양쪽이 같은 일을 한다</td><td>비대칭적. 키 생성하는 쪽 / 캡슐화하는 쪽이 나뉜다</td></tr>
+    <tr><td>결과</td><td>공유 비밀</td><td>공유 비밀 K (32바이트). 이후 AES 키 유도에 쓰임</td></tr>
+  </tbody>
+</table>
+
+<h3 id="hybrid">⑤ 하이브리드: 기존 + PQC를 함께</h3>
+
+<p>실제 배포는 <strong>ML-KEM 하나만 쓰지 않고 X25519(기존 ECDH)와 함께</strong> 쓴다. 대표 조합이 <code>X25519MLKEM768</code>이다. 두 키 교환의 결과를 합쳐 세션 키를 만들기 때문에, <strong>둘 중 하나만 안전해도 전체가 안전</strong>하다.</p>
+
+<div class="analogy">
+금고에 <strong>열쇠 자물쇠 두 개</strong>를 다는 것이다. 새 자물쇠(ML-KEM)에 숨은 결함이 있어도 옛 자물쇠(X25519)가 막아 주고, 반대로 양자 만능열쇠가 나와도 새 자물쇠가 막는다.
+</div>
+
+<ul>
+  <li><strong>왜 필요한가</strong>: PQC는 역사가 짧다. SIKE가 깨진 사례처럼 새 알고리즘에 결함이 나올 수 있고, 이번 2026-12 소동처럼 수학적 분석이 빨라질 가능성도 있다. 하이브리드는 이 위험을 막는 안전망이다.</li>
+  <li><strong>이미 쓰인다</strong>: Cloudflare 기준 Chrome(2024-03 데스크톱), Firefox(2024-11), Apple(2025-10, OS 26), OpenSSL(2025-04), Go(2024-08)가 <code>X25519MLKEM768</code>을 기본으로 켰다. 서버 쪽에서는 Cloudflare가 2022년부터 거의 모든 고객에게 켜 두었다.</li>
+  <li><strong>비용</strong>: 핸드셰이크에 ML-KEM-768 공개키(1,184바이트)가 더해져 <code>ClientHello</code>가 커진다. 한 패킷(보통 MTU 1500바이트 안팎)에 안 담기는 경우가 생길 수 있고, 오래된 방화벽·미들박스가 큰 <code>ClientHello</code>를 잘못 처리하는 사례가 있어서 운영에서 확인이 필요하다.</li>
+</ul>
+
+<h3 id="sig">⑥ 서명·인증서가 더 어렵다</h3>
+
+<p>키 교환은 <strong>소프트웨어 업데이트만으로</strong> 옮길 수 있지만, 서명은 <strong>인증서 체인 전체와 신뢰 구조</strong>를 바꿔야 해서 훨씬 느리다. 우선순위도 다르다.</p>
+
+<table>
+  <thead>
+    <tr><th></th><th>키 교환 (암호화)</th><th>서명 (인증)</th></tr>
+  </thead>
+  <tbody>
+    <tr><td>양자 위협 시점</td><td><strong>지금</strong> — 수집해 둔 통신을 나중에 해독(HNDL)</td><td>양자컴퓨터가 <strong>실제로 존재해야</strong> 위조 가능. 과거 통신은 안 깨진다</td></tr>
+    <tr><td>전환 방법</td><td>핸드셰이크에 하이브리드 KEM 추가</td><td>인증서·CA·서명 체계 교체</td></tr>
+    <tr><td>크기 부담</td><td>키 1~2KB 추가</td><td>인증서 체인에 서명·공개키가 여러 번 들어가 <strong>수 KB~수십 KB</strong></td></tr>
+    <tr><td>현황 (Cloudflare, 2025-10)</td><td>사람 트래픽의 과반이 PQ 사용</td><td>공개 PQ 인증서는 <strong>한 장도 쓰이지 않았다</strong></td></tr>
+  </tbody>
+</table>
+
+<p>Cloudflare는 ML-DSA-44만 써도 핸드셰이크가 <strong>약 15KB</strong> 늘어난다고 보고, 서명 수를 줄이는 <strong>Merkle Tree Certificates(MTC)</strong>를 준비 중이다. 2027년 초에 첫 PQ MTC 발급, 2027년 2분기에 PQ JWT·TLS·SSH를 목표로 한다(2026-12-03 계획 기준).</p>
+
+<h2 id="compare">비교 / 선택 기준</h2>
+
+<h3 id="vs-classic">기존 공개키 암호와의 차이</h3>
+
+<table>
+  <thead>
+    <tr><th>구분</th><th>기존 (RSA / ECC)</th><th>PQC (격자 중심)</th></tr>
+  </thead>
+  <tbody>
+    <tr><td>안전성의 근거</td><td>소인수분해 / 이산로그의 어려움</td><td>격자(LWE), 해시, 코드 등의 어려움</td></tr>
+    <tr><td>양자컴퓨터 대응</td><td><span class="tag no">Shor로 깨짐</span></td><td><span class="tag ok">알려진 양자 공격 없음</span> (증명은 아님)</td></tr>
+    <tr><td>키·서명·암호문 크기</td><td>작다 (32~256바이트급)</td><td><strong>크다</strong> (수백 바이트~수 KB, 해시 서명은 수만 바이트)</td></tr>
+    <tr><td>연산 속도</td><td>빠름 (RSA 개인키 연산은 다소 느림)</td><td>ML-KEM·ML-DSA는 대체로 빠르다. 병목은 연산이 아니라 <strong>전송 크기</strong>인 경우가 많다</td></tr>
+    <tr><td>분석 역사</td><td>수십 년간 집중 분석</td><td><strong>짧다</strong>. SIKE처럼 늦게 깨지는 후보가 있었다</td></tr>
+    <tr><td>안전성 증명</td><td>"어려움"에 대한 가정에 기댐</td><td>둘 다 가정에 기댐. 다만 격자는 일부 방식에서 어려운 격자 문제로의 환원(reduction)이 있다</td></tr>
+    <tr><td>교체 난이도</td><td>—</td><td>키 교환은 SW 업데이트, 서명·인증서는 <strong>생태계 전체</strong></td></tr>
+    <tr><td>대칭키·해시</td><td colspan="2">차이 없음. AES-256, SHA-256/384 이상이면 대응 (Grover 대비)</td></tr>
+  </tbody>
+</table>
+
+<h3 id="size">크기가 병목이다</h3>
+
+<p>"ML-KEM 키가 1KB 넘는 게 뭐가 문제냐"고 느낄 수 있지만, 서명은 <strong>핸드셰이크마다 여러 번</strong> 오가고 TCP 패킷 한 개에 담기는 한계도 있어서 문제가 된다. 아래는 NIST 표준(FIPS 203·204·205)에 명시된 크기와 기존 방식의 크기다.</p>
+
+<div class="fig">
+  <p class="caption">서명 크기 비교 (바이트, 막대 길이는 선형)</p>
+  <div class="bars" id="size-bars">
+    <div class="bar-row"><span class="bar-label">Ed25519 / ECDSA P-256</span><div class="bar-track"><div class="bar-fill cl" data-v="64"></div><span class="bar-val">약 64</span></div></div>
+    <div class="bar-row"><span class="bar-label">RSA-2048</span><div class="bar-track"><div class="bar-fill cl" data-v="256"></div><span class="bar-val">256</span></div></div>
+    <div class="bar-row"><span class="bar-label">ML-DSA-44</span><div class="bar-track"><div class="bar-fill pq" data-v="2420"></div><span class="bar-val">2,420</span></div></div>
+    <div class="bar-row"><span class="bar-label">ML-DSA-65</span><div class="bar-track"><div class="bar-fill pq" data-v="3309"></div><span class="bar-val">3,309</span></div></div>
+    <div class="bar-row"><span class="bar-label">ML-DSA-87</span><div class="bar-track"><div class="bar-fill pq" data-v="4627"></div><span class="bar-val">4,627</span></div></div>
+    <div class="bar-row"><span class="bar-label">SLH-DSA-128s (해시)</span><div class="bar-track"><div class="bar-fill hb" data-v="7856"></div><span class="bar-val">7,856</span></div></div>
+    <div class="bar-row"><span class="bar-label">SLH-DSA-128f (해시)</span><div class="bar-track"><div class="bar-fill hb" data-v="17088"></div><span class="bar-val">17,088</span></div></div>
+  </div>
+</div>
+
+<table>
+  <thead>
+    <tr><th>용도</th><th>알고리즘</th><th class="num">공개키</th><th class="num">서명 / 암호문</th></tr>
+  </thead>
+  <tbody>
+    <tr><td rowspan="2">키 교환</td><td>X25519 (기존)</td><td class="num">32</td><td class="num">32 (상대 공개값)</td></tr>
+    <tr><td>ML-KEM-768</td><td class="num">1,184</td><td class="num">1,088 (ct)</td></tr>
+    <tr><td rowspan="5">서명</td><td>Ed25519 (기존)</td><td class="num">32</td><td class="num">64</td></tr>
+    <tr><td>RSA-2048 (기존)</td><td class="num">256 (+지수)</td><td class="num">256</td></tr>
+    <tr><td>ML-DSA-44</td><td class="num">1,312</td><td class="num">2,420</td></tr>
+    <tr><td>ML-DSA-65</td><td class="num">1,952</td><td class="num">3,309</td></tr>
+    <tr><td>SLH-DSA-128s</td><td class="num">32</td><td class="num">7,856</td></tr>
+  </tbody>
+</table>
+
+<p>SLH-DSA는 <strong>공개키는 32바이트로 매우 작지만 서명이 크다</strong>. 해시 기반이라 가정이 가장 보수적이어서, 자주 서명하지 않고 오래 신뢰해야 하는 곳(펌웨어 서명 등)에 어울린다. 반대로 ML-DSA는 서명이 비교적 작아 일반 용도에 맞는다. 한 인증서 체인에는 서명이 여러 개 들어가므로 이 차이가 곱해진다.</p>
+
+<h3 id="deadline">언제까지 바꿔야 하나</h3>
+
+<p>미국 NIST의 전환 계획(IR 8547 최종본, 2026-10)이 사실상의 국제 기준 역할을 한다. 핵심은 <strong>"2030 이후 사용 지양(deprecated), 2035 이후 사용 불가(disallowed)"</strong>다.</p>
+
+<table>
+  <thead>
+    <tr><th>대상 (기존 알고리즘)</th><th>용도</th><th>2030년 이후</th><th>2035년 이후</th></tr>
+  </thead>
+  <tbody>
+    <tr><td>RSA (≥112비트 강도)</td><td>서명, 키 설정</td><td>Deprecated</td><td>Disallowed</td></tr>
+    <tr><td>ECDSA (≥112비트)</td><td>서명</td><td>Deprecated</td><td>Disallowed</td></tr>
+    <tr><td>EdDSA (≥128비트)</td><td>서명</td><td>Deprecated</td><td>Disallowed</td></tr>
+    <tr><td>유한체 DH·MQV, 타원곡선 DH·MQV (≥112비트)</td><td>키 설정</td><td>Deprecated</td><td>Disallowed</td></tr>
+  </tbody>
+</table>
+
+<p><strong>즉시 풀이</strong>: Deprecated는 "쓸 수는 있지만 위험을 감수하고 쓰는 것이며 남에게 권하지 않는다", Disallowed는 "NIST 표준 아래서 쓸 수 없다"는 뜻이다.</p>
+
+<table>
+  <thead>
+    <tr><th>더 빠른 기한 (연방 민감 시스템, 행정명령 14412·OMB M-26-15)</th><th>날짜</th></tr>
+  </thead>
+  <tbody>
+    <tr><td>가능한 한 많은 양자 위험을 줄일 것 (위험 우선순위 기반 전환)</td><td>2030-12-31</td></tr>
+    <tr><td>고가치 자산·고영향 시스템의 <strong>PQC 키 설정</strong></td><td>2030-12-31</td></tr>
+    <tr><td>고가치 자산·고영향 시스템의 <strong>PQC 디지털 서명</strong></td><td>2031-12-31</td></tr>
+    <tr><td>연방기관의 TLS 1.3 지원</td><td>2030-01-02</td></tr>
+    <tr><td>연방 전체 PQC 전환 완료 목표 (NSM-10)</td><td>2035</td></tr>
+  </tbody>
+</table>
+
+<div class="warn-box">
+이 기한들은 <strong>연방정부 시스템이 대상</strong>이다. 민간 기업에 직접 걸리는 법적 기한은 아니다. 다만 연방과 거래하는 업체, 금융·통신 등 규제 산업, 그리고 CDN·클라우드 같은 인프라 사업자가 이를 따라 움직이면서 사실상 업계 표준이 된다. Cloudflare가 2029에서 2027로 당긴 것도 같은 흐름이다.
+</div>
+
+<h3 id="todo">백엔드 개발자는 무엇을 준비하나</h3>
+
+<p>"당장 코드를 갈아엎는" 일은 아니고 <strong>"무엇이 RSA·ECC에 묶여 있는지 목록을 만들고, 바꿔 끼우기 쉽게 만드는 일"</strong>이 먼저다.</p>
+
+<table>
+  <thead>
+    <tr><th>지점</th><th>지금 쓰는 것</th><th>해당 PQC 영향</th><th>확인할 것</th></tr>
+  </thead>
+  <tbody>
+    <tr><td>TLS 종단 (<a href="../네트워크/보안/TLS/TLS.md">TLS</a>)</td><td>ECDHE 키 교환 + RSA/ECDSA 인증서</td><td>키 교환은 하이브리드로 자동 전환 중. 인증서는 아직</td><td>로드밸런서·CDN·프록시·JDK/OpenSSL이 <code>X25519MLKEM768</code>을 지원하는 버전인가</td></tr>
+    <tr><td>SSH (<a href="../네트워크/SSH-Key.md">SSH Key</a>)</td><td>Ed25519, RSA 키</td><td>서명 키는 장기 과제. 키 교환 쪽 PQ 지원이 먼저</td><td>OpenSSH 버전, 장기 보관 키 목록</td></tr>
+    <tr><td>JWT 서명 (<a href="../../Spring/스프링-시큐리티/JWT-개념.md">JWT</a>)</td><td>RS256, ES256, EdDSA</td><td>PQ 서명(ML-DSA 등)으로 교체 대상. 토큰 크기가 커진다</td><td>알고리즘을 설정으로 바꿀 수 있는가, 토큰 크기 제한(헤더·쿠키 4KB 등)</td></tr>
+    <tr><td>저장 데이터 암호화</td><td>AES-GCM 등</td><td>AES-256이면 충분</td><td>AES-128을 쓰는 곳을 256으로</td></tr>
+    <tr><td>장기 보관 데이터</td><td>RSA/ECC로 키를 감싼 암호문</td><td><strong>HNDL 위험이 가장 큼</strong></td><td>수 년 이상 비밀이어야 하는 데이터가 어디에 있는가</td></tr>
+  </tbody>
+</table>
+
+<p><strong>crypto-agility</strong>는 알고리즘을 코드에 박아 두지 않고 설정·추상화로 분리해 교체 비용을 낮추는 설계다. 이번 소동처럼 알고리즘의 안전 마진이 흔들릴 때, "알고리즘만 갈아 끼우면 되는" 시스템이 가장 빨리 대응한다.</p>
+
+<pre><code>// 알고리즘을 코드에 박지 말고 설정으로 분리
+// 나쁜 예: Signature.getInstance("SHA256withRSA")
+String alg = config.get("signature.algorithm");   // 예: "SHA256withRSA" → 추후 PQ 알고리즘으로 교체
+Signature sig = Signature.getInstance(alg);</code></pre>
+
+<p>정리하면 PQC는 "전부 뜯어고치는 사건"이 아니라 <strong>키 교환부터 단계적으로, 서명은 인증서 생태계와 함께 천천히</strong> 옮기는 장기 이전이다. 면접에서 묻는다면 "<em>무엇이 깨지는가 → HNDL 때문에 키 교환이 먼저 → 하이브리드로 안전망 → 서명은 크기와 PKI 때문에 늦다 → 2030/2035 기한</em>"의 흐름으로 답하면 된다.</p>
+
+<h2 id="related" class="related">관련 문서</h2>
+<ul class="related">
+  <li><a href="../네트워크/보안/TLS/TLS.md">TLS</a> — 하이브리드 키 교환이 들어가는 프로토콜의 전체 구조와 암호 스위트</li>
+  <li><a href="../네트워크/보안/TLS/TLS-Handshake.md">TLS Handshake</a> — ECDHE 키 교환 단계. KEM이 끼어드는 지점</li>
+  <li><a href="../네트워크/SSH-Key.md">SSH Key</a> — Ed25519·RSA 서명 키. 장기 과제인 서명 전환의 대상</li>
+  <li><a href="../../Spring/스프링-시큐리티/JWT-개념.md">JWT</a> — RS256·ES256 서명이 PQ 서명으로 바뀔 때의 영향</li>
+  <li><a href="SHA-256.md">SHA-256</a> — Grover 대응(출력 길이)이 필요한 해시 함수</li>
+  <li><a href="HMAC.md">HMAC</a> — 대칭키 기반이라 PQC 교체 대상이 아닌 인증 방식</li>
+  <li><a href="../../Java/암호화/Cipher.md">Cipher</a> — Java의 대칭키 암호 API</li>
+</ul>
+
+<div class="sources">
+  <strong>출처</strong>
+  <ul>
+    <li><a href="https://csrc.nist.gov/projects/post-quantum-cryptography">NIST Post-Quantum Cryptography 프로젝트</a></li>
+    <li><a href="https://csrc.nist.gov/pubs/fips/203/final">FIPS 203 (ML-KEM)</a> · <a href="https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.204.pdf">FIPS 204 (ML-DSA)</a> · <a href="https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.205.pdf">FIPS 205 (SLH-DSA)</a> — 크기 표(Table 3, Table 2)</li>
+    <li><a href="https://csrc.nist.gov/pubs/ir/8547/final">NIST IR 8547 Transition to Post-Quantum Cryptography Standards (최종본, 2026-10)</a> — Table 2·4, 2030/2035 기한</li>
+    <li><a href="https://en.wikipedia.org/wiki/Shor%27s_algorithm">Shor's algorithm — Wikipedia</a> · <a href="https://en.wikipedia.org/wiki/Post-quantum_cryptography">Post-quantum cryptography — Wikipedia</a></li>
+    <li><a href="https://arxiv.org/abs/2505.15917">Gidney, "How to factor 2048 bit RSA integers with less than a million noisy qubits" (2025-05)</a></li>
+    <li><a href="https://blog.cloudflare.com/pq-2025/">Cloudflare, State of the post-quantum Internet in 2025</a></li>
+    <li><a href="https://blog.cloudflare.com/pq-is-still-safe/">Cloudflare, Post-quantum cryptography is still safe (2026-12-01)</a> · <a href="https://blog.cloudflare.com/project-quantum-leap/">Project Quantum Leap (2026-12-03)</a></li>
+    <li><a href="https://www.cisa.gov/news-events/news/joint-statement-recent-advances-cryptographic-and-cybersecurity-capabilities">Joint Statement on Recent Advances in Cryptographic and Cybersecurity Capabilities — ONCD·NSA·CISA (2026-12-02)</a></li>
+  </ul>
+</div>
+
+</main>
+
+<script>
+(function () {
+  /* ---------- 막대 길이 ---------- */
+  var MAX = 17088;
+  var fills = document.querySelectorAll('#size-bars .bar-fill');
+  for (var i = 0; i < fills.length; i++) {
+    var v = parseInt(fills[i].getAttribute('data-v'), 10);
+    var pct = (v / MAX) * 100;
+    fills[i].style.width = pct + '%';
+    var val = fills[i].parentNode.querySelector('.bar-val');
+    val.style.left = 'calc(' + pct + '% + 4px)';
+    if (pct > 70) { val.style.left = 'auto'; val.style.right = '8px'; val.style.color = '#fff'; }
+  }
+
+  /* ---------- KEM 단계 ---------- */
+  var STEPS = [
+    { p: {}, eve: '',
+      text: '<strong>시작</strong>: 두 쪽 모두 상대와 나눌 비밀이 없다. 클라이언트가 먼저 움직인다.' },
+    { p: { dk: [30, 100], ek: [30, 150] }, eve: '',
+      text: '<strong>① KeyGen</strong>: 클라이언트가 키 쌍을 만든다. <code>dk</code>(비밀키)는 절대 밖으로 내보내지 않고, <code>ek</code>(공개키, ML-KEM-768이면 1,184바이트)만 내보낸다.' },
+    { p: { dk: [30, 100], ek: [30, 150], ekw: [375, 150] }, eve: '도청자가 보는 것: ek (공개키라서 알아도 상관없다)',
+      text: '<strong>② ek 전송</strong>: 공개키를 네트워크로 보낸다. 이 구간은 누구나 볼 수 있지만 <code>ek</code>만으로는 비밀을 복원할 수 없다.' },
+    { p: { dk: [30, 100], ek: [30, 150], eks: [640, 100], cts: [640, 150], ks: [640, 200] }, eve: '',
+      text: '<strong>③ Encaps</strong>: 서버가 <code>ek</code>를 받아 <code>Encaps(ek)</code>를 실행해 <strong>공유 비밀 K(32바이트)</strong>와 이를 감싼 <strong>암호문 ct</strong>(1,088바이트)를 한 번에 만든다. 이 K는 서버가 정한 값이 아니라 캡슐화 과정에서 나온다.' },
+    { p: { dk: [30, 100], ek: [30, 150], ctw: [375, 150], ks: [640, 200] }, eve: '도청자가 보는 것: ek, ct (K는 알 수 없다)',
+      text: '<strong>④ ct 전송</strong>: 서버가 <code>ct</code>만 클라이언트로 보낸다. K 자체는 전송하지 않는다. 도청자는 <code>ek</code>와 <code>ct</code>를 모두 봐도 <code>dk</code>가 없어서 K를 계산할 수 없다(양자컴퓨터로도 어렵다고 믿어진다).' },
+    { p: { dk: [30, 100], ctc: [30, 150], kc: [30, 200], ks: [640, 200] }, eve: '',
+      text: '<strong>⑤ Decaps</strong>: 클라이언트가 <code>Decaps(dk, ct)</code>로 <code>ct</code>를 열어 <strong>같은 K</strong>를 얻는다. 이제 양쪽이 K를 공유한다. 실제 TLS에서는 이 K를 (하이브리드면 X25519 결과와 합쳐) 세션 키 유도에 넣고, 이후 데이터는 AES로 암호화한다.' }
+  ];
+
+  var idx = 0;
+  var pieces = document.querySelectorAll('svg.dia .piece');
+  var prev = document.getElementById('kem-prev');
+  var next = document.getElementById('kem-next');
+  var count = document.getElementById('kem-count');
+  var text = document.getElementById('kem-text');
+  var eve = document.getElementById('eve');
+
+  function show(i) {
+    idx = Math.max(0, Math.min(STEPS.length - 1, i));
+    var st = STEPS[idx];
+    for (var k = 0; k < pieces.length; k++) {
+      var el = pieces[k];
+      var key = el.id.replace('pc-', '');
+      var pos = st.p[key];
+      if (pos) {
+        el.style.transform = 'translate(' + pos[0] + 'px,' + pos[1] + 'px)';
+        el.style.opacity = '1';
+      } else {
+        el.style.opacity = '0';
+      }
+    }
+    eve.textContent = st.eve;
+    eve.style.opacity = st.eve ? '1' : '0';
+    count.textContent = (idx + 1) + ' / ' + STEPS.length;
+    text.innerHTML = st.text;
+    prev.disabled = idx === 0;
+    next.disabled = idx === STEPS.length - 1;
+  }
+  prev.addEventListener('click', function () { show(idx - 1); });
+  next.addEventListener('click', function () { show(idx + 1); });
+  show(0);
+})();
+</script>
+</body>
+</html>

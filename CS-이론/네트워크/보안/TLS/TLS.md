@@ -181,6 +181,7 @@ QUIC은 TLS 1.3을 그대로 끼워넣되, 전송 계층과 핸드셰이크를 �
 ## 관련 문서
 
 - [TLS-Handshake.md](TLS-Handshake.md)
+- [양자내성암호-PQC.html](../../../보안/양자내성암호-PQC.html) — 키 교환이 ML-KEM 하이브리드로 바뀌는 흐름과 인증서 전환의 어려움
 - [../../통신-프로토콜/HTTP/HTTP.md](../../통신-프로토콜/HTTP/HTTP.md)
 - [../../Network-Protocol.md](../../Network-Protocol.md)
 - [../../../../인증/](../../../../인증/)
