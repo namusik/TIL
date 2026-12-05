@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PostgreSQL — 객체-관계형 오픈소스 데이터베이스</title>
+<style>
+  :root {
+    --bg: #fafaf7;
+    --card: #ffffff;
+    --text: #1f2328;
+    --muted: #59636e;
+    --line: #d8dee4;
+    --accent: #0969da;
+    --accent-soft: #ddf4ff;
+    --code-bg: #f6f8fa;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif;
+    line-height: 1.75;
+    font-size: 16px;
+  }
+  main { max-width: 860px; margin: 0 auto; padding: 48px 24px 96px; }
+  h1 { font-size: 2rem; margin: 0 0 8px; line-height: 1.3; }
+  h2 { font-size: 1.4rem; margin: 56px 0 16px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 1.12rem; margin: 32px 0 10px; }
+  p { margin: 12px 0; }
+  ul { padding-left: 22px; }
+  li { margin: 6px 0; }
+  .meta { color: var(--muted); font-size: 0.92rem; margin-bottom: 24px; }
+  .toc {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 14px 20px;
+    margin: 0 0 32px;
+    font-size: 0.94rem;
+  }
+  .toc-title { font-weight: 700; margin-bottom: 8px; }
+  .toc ol { margin: 0; padding-left: 20px; }
+  .toc li { margin: 4px 0; }
+  .toc a { color: var(--accent); text-decoration: none; }
+  .toc a:hover { text-decoration: underline; }
+  .lead {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-left: 4px solid var(--accent);
+    border-radius: 10px;
+    padding: 18px 22px;
+    margin: 20px 0;
+  }
+  .analogy {
+    background: var(--accent-soft);
+    border-radius: 10px;
+    padding: 14px 18px;
+    margin: 16px 0;
+    color: #0a3069;
+  }
+  .analogy::before {
+    content: "비유";
+    display: inline-block;
+    font-weight: 700;
+    background: var(--accent);
+    color: #fff;
+    border-radius: 4px;
+    padding: 0 8px;
+    margin-right: 10px;
+    font-size: 0.85rem;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 16px 0;
+    background: var(--card);
+    border-radius: 10px;
+    overflow: hidden;
+    font-size: 0.95rem;
+    border: 1px solid var(--line);
+  }
+  th, td { padding: 10px 14px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+  th { background: #f0f3f6; font-weight: 650; }
+  tr:last-child td { border-bottom: none; }
+  code {
+    font-family: "SF Mono", Menlo, Consolas, monospace;
+    font-size: 0.9em;
+    background: var(--code-bg);
+    padding: 2px 6px;
+    border-radius: 4px;
+  }
+  pre {
+    background: #151b23;
+    color: #e6edf3;
+    padding: 18px 20px;
+    border-radius: 10px;
+    overflow-x: auto;
+    font-size: 0.88rem;
+    line-height: 1.6;
+    margin: 16px 0;
+  }
+  pre code { background: none; padding: 0; color: inherit; }
+  .related a { color: var(--accent); text-decoration: none; }
+  .related a:hover { text-decoration: underline; }
+  .related li { margin: 6px 0; }
+</style>
+</head>
+<body>
+<main>
+
+<h1>PostgreSQL</h1>
+<div class="meta">최종 업데이트: 2026-11-27 | PostgreSQL 19 기준</div>
+
+<nav class="toc" aria-label="목차">
+  <div class="toc-title">목차</div>
+  <ol>
+    <li><a href="#concept">개념</a></li>
+    <li><a href="#history">배경/역사</a></li>
+    <li><a href="#core">핵심 특징</a>
+      <ol>
+        <li><a href="#process-model">멀티 프로세스 모델</a></li>
+        <li><a href="#wal">WAL</a></li>
+        <li><a href="#mvcc">MVCC와 VACUUM</a></li>
+        <li><a href="#ext-types">인덱스 · 타입 · 확장</a></li>
+        <li><a href="#isolation">트랜잭션 격리 수준</a></li>
+        <li><a href="#replication">복제</a></li>
+      </ol>
+    </li>
+    <li><a href="#compare">MySQL vs PostgreSQL</a></li>
+    <li><a href="#related">관련 문서</a></li>
+  </ol>
+</nav>
+
+<h2 id="concept">개념</h2>
+
+<div class="lead">
+<strong>PostgreSQL</strong>은 표준 SQL 준수도가 높고 사용자 정의 타입·연산자·인덱스까지 엔진에 직접 추가할 수 있는 오픈소스 <strong>객체-관계형 데이터베이스(ORDBMS)</strong>다.
+단순 OLTP를 넘어 GIS·벡터 검색·전문 검색까지 별도 DB 없이 Extension 하나로 소화할 수 있다.
+</div>
+
+<div class="analogy">
+MySQL이 잘 만든 완제품 가전이라면, PostgreSQL은 기본 성능도 뛰어나면서 목적에 맞는 부품(Extension)을 직접 끼워 조립할 수 있는 모듈식 장비다.
+</div>
+
+<ul>
+  <li><strong>높은 표준 준수</strong>: CTE, 윈도우 함수, LATERAL, RETURNING 등 고급 SQL 지원</li>
+  <li><strong>읽기-쓰기 비차단 동시성</strong>: MVCC로 읽기와 쓰기가 서로 잠금을 걸지 않음</li>
+  <li><strong>풍부한 타입과 확장성</strong>: <code>JSONB</code>·배열·범위 타입 내장, PostGIS·pgvector 등 Extension 지원</li>
+  <li><strong>자유로운 라이선스</strong>: PostgreSQL License(BSD/MIT 계열)로 상용 사용 제약 없음</li>
+</ul>
+
+<h2 id="history">배경/역사</h2>
+
+<p>당시 주류 RDBMS는 성능에 집중한 나머지 복잡한 타입이나 사용자 정의 연산을 직접 추가하는 것이 거의 불가능했다. UC Berkeley의 <strong>Michael Stonebraker</strong> 교수는 이 한계를 돌파하고자 1986년 타입·연산자 확장이 가능한 <strong>POSTGRES</strong>를 연구했고, 이것이 오늘날 ORDBMS 패러다임의 원형이 되었다.</p>
+
+<p>1994년 SQL 파서가 추가되어 <strong>Postgres95</strong>로 공개됐고, 1996년 오픈소스 커뮤니티가 인계받아 <strong>PostgreSQL 6.0</strong>으로 개명했다. Oracle의 고비용 라이선스와 MySQL의 오라클 인수(2010) 이후 오픈소스 엔터프라이즈 DB의 사실상 표준으로 자리잡았다.</p>
+
+<table>
+  <thead><tr><th>연도 / 버전</th><th>주요 사건</th></tr></thead>
+  <tbody>
+    <tr><td><strong>1986</strong></td><td>POSTGRES 프로젝트 시작 — ORDBMS 패러다임의 원형</td></tr>
+    <tr><td><strong>1996 (6.0)</strong></td><td>오픈소스 커뮤니티 주도로 PostgreSQL 개명</td></tr>
+    <tr><td><strong>2010 (9.0)</strong></td><td>스트리밍 복제, Hot Standby(복제본에서 읽기 허용)</td></tr>
+    <tr><td><strong>2014 (9.4)</strong></td><td><strong>JSONB</strong> 도입 — NoSQL 수요를 관계형 DB 안에서 흡수</td></tr>
+    <tr><td><strong>2017 (10)</strong></td><td>논리 복제, 선언적 파티셔닝</td></tr>
+    <tr><td><strong>2025 (18)</strong></td><td>네이티브 비동기 I/O, B-Tree Skip Scan</td></tr>
+    <tr><td><strong>2026 (19)</strong></td><td>무중단 테이블 재팩 <code>REPACK (CONCURRENTLY)</code>, 병렬 Autovacuum</td></tr>
+  </tbody>
+</table>
+
+<h2 id="core">핵심 특징</h2>
+
+<h3 id="process-model">1. 멀티 프로세스 모델</h3>
+<p>클라이언트 연결마다 Postmaster가 별도 백엔드 프로세스를 <code>fork</code>한다. MySQL의 멀티 스레드 방식과 달리, 한 프로세스가 죽어도 DB 전체에 영향을 주지 않는 안정성을 얻는 대신 <strong>연결당 비용(메모리·컨텍스트 스위칭)이 크다</strong>. 운영 환경에선 PgBouncer 같은 커넥션 풀러를 앞단에 두는 것이 사실상 필수다.</p>
+
+<h3 id="wal">2. WAL (Write-Ahead Logging)</h3>
+<p>데이터 파일을 수정하기 전에 <strong>변경 내역을 로그에 먼저 순차 기록</strong>한다. 랜덤 디스크 I/O를 순차 I/O로 바꿔 쓰기 성능을 높이면서, 크래시 복구·시점 복구(PITR)·복제의 기반이 된다.</p>
+
+<div class="analogy">
+장부를 고쳐 쓰기 전에 영수증 철에 거래 내역부터 적어두는 것. 정전이 나도 영수증만 다시 읽으면 장부를 복원할 수 있다.
+</div>
+
+<h3 id="mvcc">3. MVCC와 VACUUM</h3>
+<p>행을 수정할 때 원본을 덮어쓰지 않고 <strong>테이블에 새 버전을 추가</strong>한다. 덕분에 읽기와 쓰기가 서로 잠금 없이 동시에 진행된다. MySQL(InnoDB)이 Undo Log에 이전 버전을 따로 보관하는 것과 달리, PostgreSQL은 테이블 안에 구버전과 신버전이 공존한다.</p>
+
+<div class="analogy">
+책을 수정할 때 원본을 지우지 않고 개정판을 옆에 꽂아두는 것. 각 독자는 자신의 대출 시점 판본을 읽고, 아무도 안 보는 옛 판본은 사서(VACUUM)가 주기적으로 치운다.
+</div>
+
+<p>불필요한 구버전(dead tuple)을 주기적으로 정리하는 <strong>VACUUM</strong>이 필요하다는 점이 MySQL과의 핵심 차이이자 운영 시 주의해야 할 부분이다.</p>
+
+<h3 id="ext-types">4. 인덱스 · 타입 · 확장(Extension)</h3>
+<p>데이터 특성에 맞는 인덱스를 직접 고를 수 있고, <code>CREATE EXTENSION</code> 하나로 엔진에 기능을 붙일 수 있다.</p>
+
+<table>
+  <thead><tr><th>종류</th><th>특징 및 사용 시점</th></tr></thead>
+  <tbody>
+    <tr><td><strong>B-Tree</strong></td><td>등호·범위·정렬 모두 지원. 기본 인덱스 (PG 18+: 복합 인덱스 Skip Scan 지원)</td></tr>
+    <tr><td><strong>GIN</strong> (역인덱스)</td><td><code>JSONB</code>·배열·전문 검색처럼 한 행에 여러 키가 있을 때. 포함 검색(<code>@&gt;</code>) 가속</td></tr>
+    <tr><td><strong>BRIN</strong></td><td>시간순으로 쌓이는 거대 로그 테이블. 인덱스 크기가 B-Tree의 1/100 수준</td></tr>
+    <tr><td><strong>PostGIS</strong></td><td>지리 정보(GIS) — 위치 기반 쿼리, 좌표 연산</td></tr>
+    <tr><td><strong>pgvector</strong></td><td>AI 임베딩 벡터 유사도 검색 (HNSW·IVFFlat)</td></tr>
+  </tbody>
+</table>
+
+<pre><code>-- JSONB 포함 검색
+SELECT data-&gt;&gt;'name' FROM users WHERE data @&gt; '{"role":"admin"}';
+
+-- 벡터 유사도 검색 (pgvector)
+SELECT id FROM docs ORDER BY embedding &lt;=&gt; '[0.1, 0.2, ...]' LIMIT 5;</code></pre>
+
+<h3 id="isolation">5. 트랜잭션 격리 수준</h3>
+<p>PostgreSQL은 MVCC 스냅샷으로 격리 수준을 구현하며, SQL 표준보다 강하게 동작하는 부분이 있다.</p>
+
+<table>
+  <thead><tr><th>수준</th><th>PostgreSQL 동작</th></tr></thead>
+  <tbody>
+    <tr><td>Read Uncommitted</td><td>Read Committed로 자동 승격 — Dirty Read 원천 불가</td></tr>
+    <tr><td><strong>Read Committed</strong> (기본)</td><td>문장마다 스냅샷 갱신. 같은 트랜잭션 안에서도 쿼리 사이에 다른 커밋이 반영됨</td></tr>
+    <tr><td>Repeatable Read</td><td>트랜잭션 시작 시 스냅샷 고정. <strong>Phantom Read까지 차단</strong> (SQL 표준보다 강함)</td></tr>
+    <tr><td>Serializable</td><td>SSI로 Write Skew까지 차단. 충돌 시 직렬화 오류로 롤백 → 앱에서 재시도 필요</td></tr>
+  </tbody>
+</table>
+
+<h3 id="replication">6. 복제</h3>
+<p>두 가지 복제 방식을 제공하며 목적에 따라 선택한다.</p>
+
+<table>
+  <thead><tr><th>방식</th><th>동작</th><th>특징</th></tr></thead>
+  <tbody>
+    <tr><td><strong>물리 복제</strong> (Streaming)</td><td>WAL 바이트를 그대로 전송</td><td>성능 우수. 같은 메이저 버전끼리만 가능</td></tr>
+    <tr><td><strong>논리 복제</strong> (Logical)</td><td>테이블·행 단위 변경 이벤트 전송</td><td>다른 버전 간 복제 가능 → 무중단 메이저 업그레이드에 활용</td></tr>
+  </tbody>
+</table>
+
+<h2 id="compare">MySQL vs PostgreSQL</h2>
+
+<table>
+  <thead><tr><th>항목</th><th>PostgreSQL</th><th>MySQL (InnoDB)</th></tr></thead>
+  <tbody>
+    <tr><td><strong>프로세스 모델</strong></td><td>멀티 프로세스 → PgBouncer 필수</td><td>멀티 스레드 → 커넥션 오버헤드 낮음</td></tr>
+    <tr><td><strong>MVCC</strong></td><td>테이블 내 구·신 튜플 공존 → VACUUM 필요</td><td>별도 Undo Log → VACUUM 불필요</td></tr>
+    <tr><td><strong>기본 격리 수준</strong></td><td>Read Committed</td><td>Repeatable Read (갭 락 존재)</td></tr>
+    <tr><td><strong>JSON / 확장</strong></td><td>JSONB + GIN, Extension 수백 개</td><td>JSON(8.0+), 확장성 제한적</td></tr>
+    <tr><td><strong>SQL 표준</strong></td><td>매우 높음</td><td>일부 비표준 동작 존재</td></tr>
+  </tbody>
+</table>
+
+<ul>
+  <li><strong>PostgreSQL 선택</strong>: 복잡한 쿼리·집계, 지리/벡터/JSONB 데이터, 강한 정합성이 필요할 때. Stripe(금융), Instagram, GitLab, Supabase 등이 대표 사례.</li>
+  <li><strong>MySQL 선택</strong>: 단순 CRUD 중심 고빈도 OLTP, 기존 MySQL 인프라 재사용.</li>
+</ul>
+
+<h2 id="related" class="related">관련 문서</h2>
+<ul class="related">
+  <li><a href="../ORDBMS-개념.html">객체-관계형 데이터베이스 (ORDBMS)</a> — PostgreSQL 기반 패러다임 개념</li>
+  <li><a href="../../../MySQL/MySQL-기본.md">MySQL 기본</a> — MySQL과의 차이점 비교</li>
+  <li><a href="../../../데이터베이스-이론/database-transaction.md">데이터베이스 트랜잭션</a> — ACID, 격리 수준 개념</li>
+  <li><a href="../../../데이터베이스-이론/transaction-isolation-level.md">트랜잭션 격리 수준</a> — 격리 수준별 현상 상세</li>
+  <li><a href="../../../데이터베이스-이론/database-index.md">데이터베이스 인덱스</a> — 인덱스 원리 및 B-Tree 상세</li>
+  <li><a href="../../../데이터베이스-이론/database-replication.md">데이터베이스 복제</a> — 복제 아키텍처 개념</li>
+  <li><a href="../../../데이터베이스-이론/DB-커넥션.md">DB 커넥션</a> — 커넥션 풀 개념</li>
+</ul>
+
+</main>
+</body>
+</html>

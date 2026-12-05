@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>객체-관계형 데이터베이스 (ORDBMS)</title>
+<style>
+  :root {
+    --bg: #fafaf7;
+    --card: #ffffff;
+    --text: #1f2328;
+    --muted: #59636e;
+    --line: #d8dee4;
+    --accent: #0969da;
+    --accent-soft: #ddf4ff;
+    --warn: #cf222e;
+    --warn-soft: #ffebe9;
+    --ok: #1a7f37;
+    --ok-soft: #dafbe1;
+    --purple: #8250df;
+    --code-bg: #f6f8fa;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif;
+    line-height: 1.75;
+    font-size: 16px;
+  }
+  main { max-width: 860px; margin: 0 auto; padding: 48px 24px 96px; }
+  h1 { font-size: 2rem; margin: 0 0 8px; line-height: 1.3; }
+  h2 { font-size: 1.4rem; margin: 56px 0 16px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 1.12rem; margin: 32px 0 12px; }
+  p { margin: 12px 0; }
+  ul { padding-left: 22px; }
+  li { margin: 6px 0; }
+  .meta { color: var(--muted); font-size: 0.92rem; margin-bottom: 24px; }
+  .toc {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 14px 20px;
+    margin: 0 0 32px;
+    font-size: 0.94rem;
+  }
+  .toc-title { font-weight: 700; margin-bottom: 8px; color: var(--text); }
+  .toc ol { margin: 0; padding-left: 20px; }
+  .toc li { margin: 4px 0; }
+  .toc a { color: var(--accent); text-decoration: none; }
+  .toc a:hover { text-decoration: underline; }
+  .lead {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-left: 4px solid var(--accent);
+    border-radius: 10px;
+    padding: 18px 22px;
+    margin: 20px 0;
+  }
+  .analogy {
+    background: var(--accent-soft);
+    border-radius: 10px;
+    padding: 14px 18px;
+    margin: 16px 0;
+    color: #0a3069;
+  }
+  .analogy::before {
+    content: "비유";
+    display: inline-block;
+    font-weight: 700;
+    background: var(--accent);
+    color: #fff;
+    border-radius: 4px;
+    padding: 0 8px;
+    margin-right: 10px;
+    font-size: 0.85rem;
+  }
+  .note { color: var(--muted); font-size: 0.94rem; margin: 10px 0; }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 16px 0;
+    background: var(--card);
+    border-radius: 10px;
+    overflow: hidden;
+    font-size: 0.95rem;
+    border: 1px solid var(--line);
+  }
+  th, td { padding: 10px 14px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+  th { background: #f0f3f6; font-weight: 650; }
+  tr:last-child td { border-bottom: none; }
+  code {
+    font-family: "SF Mono", Menlo, Consolas, monospace;
+    font-size: 0.9em;
+    background: var(--code-bg);
+    padding: 2px 6px;
+    border-radius: 4px;
+  }
+  pre {
+    background: #151b23;
+    color: #e6edf3;
+    padding: 18px 20px;
+    border-radius: 10px;
+    overflow-x: auto;
+    font-size: 0.88rem;
+    line-height: 1.6;
+    margin: 16px 0;
+  }
+  pre code { background: none; padding: 0; color: inherit; }
+
+  .diagram-wrap {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 20px 16px;
+    margin: 20px 0;
+    overflow-x: auto;
+  }
+  svg.diag { display: block; min-width: 580px; width: 100%; height: auto; }
+  svg.diag .q-plain { fill: #f6f8fa; stroke: var(--line); stroke-width: 1.5; }
+  svg.diag .q-r { fill: #f6f8fa; stroke: #59636e; stroke-width: 1.6; }
+  svg.diag .q-oo { fill: #f6f8fa; stroke: #8250df; stroke-width: 1.6; }
+  svg.diag .q-or { fill: #ddf4ff; stroke: #0969da; stroke-width: 2; }
+  svg.diag .axis { stroke: #59636e; stroke-width: 1.8; fill: none; marker-end: url(#ah); }
+  svg.diag .title { font-size: 13px; font-weight: 700; text-anchor: middle; fill: var(--text); }
+  svg.diag .sub { font-size: 11px; text-anchor: middle; fill: var(--muted); }
+  svg.diag .ax-lbl { font-size: 11px; font-weight: 700; fill: #59636e; }
+
+  .related a { color: var(--accent); text-decoration: none; }
+  .related a:hover { text-decoration: underline; }
+  .related li { margin: 6px 0; }
+</style>
+</head>
+<body>
+<main>
+
+<h1>객체-관계형 데이터베이스 (ORDBMS)</h1>
+<div class="meta">최종 업데이트: 2026-11-27 | SQL:1999 ~ SQL:2023 · PostgreSQL 17 기준</div>
+
+<nav class="toc" aria-label="목차">
+  <div class="toc-title">목차</div>
+  <ol>
+    <li><a href="#concept">개념</a></li>
+    <li><a href="#history">배경/역사</a></li>
+    <li><a href="#core">핵심 구조와 기능</a>
+      <ol>
+        <li><a href="#udt">사용자 정의 타입과 복합 값 저장</a></li>
+        <li><a href="#ext-engine">연산자·함수·인덱스 확장</a></li>
+        <li><a href="#object-sql">객체 확장이 포함된 SQL과 상속</a></li>
+      </ol>
+    </li>
+    <li><a href="#compare">비교와 선택 기준</a></li>
+    <li><a href="#vs-orm">ORM과는 무엇이 다른가</a></li>
+    <li><a href="#related">관련 문서</a></li>
+  </ol>
+</nav>
+
+<h2 id="concept">개념</h2>
+
+<div class="lead">
+<strong>객체-관계형 데이터베이스(ORDBMS)</strong>는 우리가 잘 아는 <strong>관계형 DB(테이블·SQL·트랜잭션)</strong> 위에, <strong>직접 만든 자료형·복합 값·전용 연산자</strong> 같은 객체지향 개념을 얹은 데이터베이스다.
+기존 테이블 구조를 버리지 않고도 배열, JSON, 지리 좌표, 벡터처럼 쪼개기 까다로운 데이터를 DB 한 칸에 담아 검색·인덱싱할 수 있다.
+</div>
+
+<div class="analogy">
+전통적인 RDBMS가 "숫자·문자열·날짜만 넣을 수 있는 정해진 규격 정리함"이라면, ORDBMS는 정리함의 서랍 구조(테이블과 SQL)는 그대로 두되 안에 넣을 수납함 모양(자료형)과 꺼내는 도구(연산자·인덱스)를 사용자가 직접 만들어 끼울 수 있는 시스템이다.
+</div>
+
+<ul>
+  <li><strong>기본은 RDBMS</strong>: 테이블, 기본키/외래키, 표준 SQL, ACID(원자성·일관성·격리성·지속성) 트랜잭션을 그대로 사용</li>
+  <li><strong>복합 값 저장</strong>: 한 칸에 단일 값(원자값)뿐 아니라 묶음 데이터(배열, JSONB, 복합 타입 등) 저장 가능</li>
+  <li><strong>엔진 자체의 확장</strong>: 새 타입에 맞는 연산자와 인덱스 방식까지 플러그인처럼 추가 (대표 예시: <strong>PostgreSQL</strong>)</li>
+</ul>
+
+<p class="note"><strong>실무에서 RDBMS처럼 쓰는데 왜 ORDBMS라 부르나요?</strong> 평소에는 일반 RDBMS와 똑같이 테이블과 조인으로 쓰지만, 지리(PostGIS)·벡터(pgvector)·기간 범위(<code>TSTZRANGE</code>)처럼 특수 데이터가 필요해지는 순간 별도 DB를 붙이지 않고 엔진 자체를 확장해 해결할 수 있기 때문이다.</p>
+
+<h2 id="history">배경/역사</h2>
+
+<p>1980년대 후반 객체지향 프로그래밍(C++, Smalltalk 등)이 확산되면서, 애플리케이션의 복잡한 객체를 2차원 테이블로 쪼개 넣는 기존 RDBMS의 한계(<strong>객체-관계 임피던스 불일치</strong>)가 부각되었다. 이에 객체를 그대로 저장하는 <strong>OODBMS(객체지향 데이터베이스)</strong>가 등장했으나, 표준 SQL 부재·복잡한 Ad-hoc 조인의 어려움·기존 관계형 생태계와의 단절로 주류가 되지 못했다.</p>
+
+<p>이 간극을 메우기 위해 1986년 UC Berkeley의 <strong>Michael Stonebraker</strong> 교수는 관계형 모델에 추상 데이터 타입(ADT)과 상속을 결합한 <strong>POSTGRES</strong> 프로젝트를 시작했다. 이후 상용화한 Illustra(훗날 Informix에 인수)를 거쳐 "객체-관계형(Object-Relational)"이라는 용어가 자리 잡았고, 이 흐름은 <strong>SQL:1999</strong>(SQL3) 표준에 사용자 정의 타입·배열·테이블 상속 개념이 편입되는 계기가 되었다.</p>
+
+<table>
+  <thead><tr><th>시기</th><th>주요 흐름</th></tr></thead>
+  <tbody>
+    <tr><td><strong>1986</strong></td><td>UC Berkeley에서 POSTGRES 시작 — 타입·연산자·인덱스 확장 가능 구조 제시</td></tr>
+    <tr><td><strong>1990년대 초</strong></td><td>OODBMS(ObjectStore, Versant 등) 등장 및 RDBMS와의 패러다임 경쟁</td></tr>
+    <tr><td><strong>1995~1996</strong></td><td>Illustra / Informix Universal Server, Postgres95 → PostgreSQL로 이어지며 ORDBMS 정착</td></tr>
+    <tr><td><strong>1999</strong></td><td><strong>SQL:1999</strong>(SQL3) 표준에 사용자 정의 타입(UDT), <code>ARRAY</code>, 메서드 등 객체 확장 기능 반영</td></tr>
+    <tr><td><strong>현재</strong></td><td>PostgreSQL이 사실상 대표 구현체이며, GIS(PostGIS)·벡터(pgvector)·시계열(TimescaleDB) 등으로 확장</td></tr>
+  </tbody>
+</table>
+
+<h2 id="core">핵심 구조와 기능</h2>
+
+<p>ORDBMS의 핵심은 <strong>"자료형·연산·인덱스가 고정되어 있지 않고 확장 가능하다"</strong>는 점이다. 아래 세 가지 축으로 작동한다. (예시는 대표 구현체인 PostgreSQL 기준)</p>
+
+<h3 id="udt">1. 사용자 정의 타입과 복합 값 저장</h3>
+<p>전통 RDBMS는 한 칸에 더 이상 쪼갤 수 없는 단일 값(원자값)만 넣는 것이 원칙이다. 반면 ORDBMS는 여러 필드를 묶은 <strong>사용자 정의 타입(UDT, User-Defined Type)</strong>이나 <code>ARRAY</code>·<code>RANGE</code>·<code>JSONB</code> 같은 복합 값을 한 컬럼에 바로 넣을 수 있다.</p>
+
+<div class="analogy">
+"우편번호"와 "도로명 주소"를 매번 따로 적는 대신, 둘을 하나로 묶은 "배송지 양식" 자체를 새 타입으로 등록해 한 칸에 통째로 저장하는 것이다.
+</div>
+
+<pre><code>-- 열거형(ENUM), 제약 포함 타입(DOMAIN), 복합 타입 정의
+CREATE TYPE order_status AS ENUM ('PENDING', 'PAID', 'CANCELLED');
+CREATE DOMAIN positive_amount AS INTEGER CHECK (VALUE &gt; 0);
+CREATE TYPE address_type AS (city TEXT, zip_code TEXT);
+
+CREATE TABLE orders (
+  id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  status order_status NOT NULL,
+  amount positive_amount NOT NULL,
+  shipping_addr address_type
+);
+
+INSERT INTO orders (status, amount, shipping_addr)
+VALUES ('PAID', 15000, ROW('서울시 강남구', '06234'));</code></pre>
+
+<table>
+  <thead><tr><th>id</th><th>status (<code>order_status</code>)</th><th>amount (<code>positive_amount</code>)</th><th>shipping_addr (<code>address_type</code>)</th></tr></thead>
+  <tbody>
+    <tr>
+      <td><code>1</code></td>
+      <td><code>PAID</code><br><span class="note">허용 목록 외 값 입력 차단</span></td>
+      <td><code>15000</code><br><span class="note">0 이하 입력 시 DOMAIN 제약으로 차단</span></td>
+      <td><code>("서울시 강남구",06234)</code><br><span class="note">한 컬럼 안에 두 필드가 묶여 저장</span></td>
+    </tr>
+  </tbody>
+</table>
+
+<h3 id="ext-engine">2. 연산자·함수·인덱스 확장</h3>
+<p>단순히 데이터를 저장만 하는 것이 아니라, 새 타입을 비교하는 <strong>연산자</strong>와 이를 빠르게 찾는 <strong>전용 인덱스</strong>까지 엔진에 붙일 수 있다. 별도 전문 DB를 띄우지 않아도 단일 RDBMS가 지리·벡터·전문 검색을 소화하는 이유다.</p>
+
+<table>
+  <thead><tr><th>확장 분야</th><th>추가되는 요소</th><th>대표 사례 (PostgreSQL)</th></tr></thead>
+  <tbody>
+    <tr><td><strong>지리 공간 (GIS)</strong></td><td>좌표/다각형 타입 + 거리·포함 함수 + 공간 인덱스</td><td>PostGIS (<code>GEOMETRY</code>, <code>ST_DWithin</code>)</td></tr>
+    <tr><td><strong>벡터 검색 (AI)</strong></td><td>고차원 벡터 타입 + 유사도 거리 연산자(<code>&lt;=&gt;</code>) + HNSW 인덱스</td><td>pgvector (<code>VECTOR</code>)</td></tr>
+    <tr><td><strong>배열 / JSON</strong></td><td>포함(<code>@&gt;</code>)·겹침(<code>&amp;&amp;</code>) 연산자 + 역인덱스(GIN)</td><td><code>TEXT[]</code>, <code>JSONB</code></td></tr>
+  </tbody>
+</table>
+
+<h3 id="object-sql">3. 객체 확장이 포함된 SQL과 상속</h3>
+<p>질의 언어도 SQL을 버리지 않고 확장해서 쓴다. 기존 <code>SELECT</code>·<code>WHERE</code> 문법 틀 안에서 객체 내부 필드를 점(<code>.</code>)으로 꺼내거나, 확장 연산자·상속 문법을 그대로 사용한다.</p>
+
+<pre><code>-- 복합 타입 내부 필드 조회 (점 표기법)
+SELECT (shipping_addr).city FROM orders;
+
+-- 배열 포함(@&gt;)과 벡터 거리(&lt;=&gt;)를 SQL에서 직접 연산
+SELECT * FROM bookings WHERE tags @&gt; ARRAY['projector'];
+SELECT * FROM docs ORDER BY embedding &lt;=&gt; '[0.1, 0.2, ...]' LIMIT 5;
+
+-- 테이블 상속: 자식 테이블이 부모 컬럼을 물려받음
+CREATE TABLE click_events (target_url TEXT) INHERITS (events);</code></pre>
+
+<p class="note"><strong>상속을 실무에서 잘 안 쓰는 이유</strong>: <code>INHERITS</code>는 부모의 <code>PRIMARY KEY</code>·<code>FOREIGN KEY</code>·<code>UNIQUE</code> 제약이 자식 테이블로 상속되지 않는다. 이 때문에 대용량 테이블 분리에는 상속 대신 <strong>선언적 파티셔닝(<code>PARTITION BY</code>)</strong>을 쓴다.</p>
+
+<h2 id="compare">비교와 선택 기준</h2>
+
+<p>ORDBMS의 위치는 <strong>Michael Stonebraker의 4사분면 분류</strong>(데이터 복잡도 × 질의 능력)로 보면 한눈에 들어온다. 복잡한 데이터를 다루면서도 SQL의 강력한 질의·트랜잭션을 포기하지 않는 우상단 영역이 ORDBMS다.</p>
+
+<div class="diagram-wrap">
+  <svg class="diag" viewBox="0 0 740 280" role="img" aria-label="Stonebraker 4사분면: 데이터 복잡도와 질의 능력에 따른 DB 분류">
+    <defs>
+      <marker id="ah" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+        <polygon points="0 0, 8 3, 0 6" fill="#59636e"/>
+      </marker>
+    </defs>
+
+    <!-- 축 -->
+    <path class="axis" d="M 80 240 L 80 24"/>
+    <path class="axis" d="M 80 240 L 690 240"/>
+    <text class="ax-lbl" x="18" y="34">질의 높음</text>
+    <text class="ax-lbl" x="18" y="232">질의 없음</text>
+    <text class="ax-lbl" x="115" y="264">단순 데이터 (스칼라)</text>
+    <text class="ax-lbl" x="455" y="264">복합 데이터 (GIS·배열·벡터)</text>
+
+    <!-- 4사분면 -->
+    <rect class="q-r" x="110" y="36" width="250" height="86" rx="10"/>
+    <text class="title" x="235" y="64">RDBMS</text>
+    <text class="sub" x="235" y="84">단순 데이터 + 강력한 SQL</text>
+    <text class="sub" x="235" y="102">예: 초기 MySQL, SQLite</text>
+
+    <rect class="q-or" x="400" y="36" width="260" height="86" rx="10"/>
+    <text class="title" x="530" y="64">ORDBMS</text>
+    <text class="sub" x="530" y="84">복합 데이터 + 강력한 SQL</text>
+    <text class="sub" x="530" y="102">예: PostgreSQL, Oracle(객체 확장)</text>
+
+    <rect class="q-plain" x="110" y="140" width="250" height="82" rx="10"/>
+    <text class="title" x="235" y="168">파일 시스템</text>
+    <text class="sub" x="235" y="188">단순 저장, 질의 기능 없음</text>
+    <text class="sub" x="235" y="206">예: 일반 문서, CSV</text>
+
+    <rect class="q-oo" x="400" y="140" width="260" height="82" rx="10"/>
+    <text class="title" x="530" y="168">OODBMS</text>
+    <text class="sub" x="530" y="188">객체 그래프 그대로 저장, SQL 약함</text>
+    <text class="sub" x="530" y="206">예: db4o, ObjectStore</text>
+  </svg>
+</div>
+
+<table>
+  <thead><tr><th>항목</th><th>전통적 RDBMS</th><th>OODBMS</th><th>ORDBMS</th></tr></thead>
+  <tbody>
+    <tr><td><strong>저장 형태</strong></td><td>단일 값(스칼라)으로 구성된 행</td><td>객체와 포인터 참조</td><td>행이지만 컬럼에 복합/사용자 정의 타입 허용</td></tr>
+    <tr><td><strong>질의 방식</strong></td><td>표준 SQL</td><td>언어 종속 API 또는 OQL</td><td>객체 확장이 포함된 SQL</td></tr>
+    <tr><td><strong>확장성</strong></td><td>벤더가 정한 타입·인덱스만 사용</td><td>프로그래밍 클래스 그대로 저장</td><td>새 타입·함수·연산자·인덱스 추가 가능</td></tr>
+  </tbody>
+</table>
+
+<h3>트레이드오프: 언제 쓰고 언제 피할까?</h3>
+<ul>
+  <li><strong>유리한 경우</strong>: 트랜잭션 정합성(ACID)이 필요한 서비스에서 지리 좌표, 기간 범위, JSON, 벡터 검색까지 <strong>단일 DB로 통합</strong>해 별도 DB 운영·동기화 비용을 줄이고 싶을 때</li>
+  <li><strong>주의할 점 (남용 시 비용)</strong>: 커스텀 UDT·복합 타입을 과도하게 쓰면 스키마 변경(<code>ALTER TYPE</code>)이 까다로워지고, 애플리케이션의 ORM 매핑 코드가 복잡해진다.</li>
+  <li><strong>피해야 할 경우</strong>: 수십억 건 단위의 초대형 OLAP 로그 집계나 대규모 전용 벡터 검색처럼 <strong>단일 특수 워크로드 성능이 극단적으로 중요</strong>하면 전용 DB(ClickHouse, 전용 벡터 DB 등)가 유리하다.</li>
+</ul>
+
+<h2 id="vs-orm">ORM과는 무엇이 다른가</h2>
+
+<p>이름이 비슷해 헷갈리기 쉽지만, <strong>ORM</strong>은 애플리케이션 코드의 번역기이고 <strong>ORDBMS</strong>는 DB 엔진 자체의 구조다.</p>
+
+<table>
+  <thead><tr><th>구분</th><th>ORM (JPA, Hibernate 등)</th><th>ORDBMS (PostgreSQL 등)</th></tr></thead>
+  <tbody>
+    <tr><td><strong>동작 위치</strong></td><td>애플리케이션 코드 계층 (라이브러리)</td><td>데이터베이스 서버 엔진 계층</td></tr>
+    <tr><td><strong>역할</strong></td><td>자바/파이썬 객체 ↔ DB 테이블 사이를 매핑·번역</td><td>DB 엔진 내부에 복합 타입·연산자·확장 기능 내장</td></tr>
+    <tr><td><strong>함께 쓰는가?</strong></td><td colspan="2">예 — JPA(ORM)와 PostgreSQL(ORDBMS)을 함께 쓰는 경우가 흔하다. 단, 커스텀 UDT·배열·JSONB는 JPA 기본 매핑으로 바로 다루기 어려워 별도 컨버터나 타입 라이브러리가 필요하다.</td></tr>
+  </tbody>
+</table>
+
+<h2 id="related" class="related">관련 문서</h2>
+<ul class="related">
+  <li><a href="./PostgreSQL/PostgreSQL.html">PostgreSQL</a> — 대표적인 오픈소스 ORDBMS 아키텍처와 핵심 기능</li>
+  <li><a href="../../데이터베이스-이론/relational-data-model.md">관계형 데이터 모델</a> — ORDBMS의 바탕이 되는 관계형 모델 기본 개념</li>
+  <li><a href="../../JPA/The-Object-Relational-Impedance-Mismatch.md">객체-관계 임피던스 불일치</a> — 객체 모델과 관계형 모델 간 구조적 차이</li>
+  <li><a href="../../데이터베이스-이론/JPA와-ORM-기술-비교.md">JPA와 ORM 기술 비교</a> — 애플리케이션 계층의 객체-관계 매핑</li>
+  <li><a href="../Vector-Database.md">Vector Database</a> — ORDBMS 확장(pgvector)으로도 구현되는 벡터 검색</li>
+</ul>
+
+</main>
+</body>
+</html>
