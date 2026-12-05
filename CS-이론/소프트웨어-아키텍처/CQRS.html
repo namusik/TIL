@@ -1,0 +1,638 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CQRS — 쓰기 모델과 읽기 모델을 나누는 패턴</title>
+<style>
+  :root {
+    --bg: #fafaf7;
+    --card: #ffffff;
+    --text: #1f2328;
+    --muted: #59636e;
+    --line: #d8dee4;
+    --accent: #0969da;
+    --accent-soft: #ddf4ff;
+    --write: #8250df;
+    --write-soft: #f3ebff;
+    --read: #1a7f37;
+    --read-soft: #dafbe1;
+    --warn: #cf222e;
+    --warn-soft: #ffebe9;
+    --code-bg: #f6f8fa;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif;
+    line-height: 1.75;
+    font-size: 16px;
+  }
+  main { max-width: 860px; margin: 0 auto; padding: 48px 24px 96px; }
+  h1 { font-size: 2rem; margin: 0 0 8px; line-height: 1.3; }
+  h2 { font-size: 1.4rem; margin: 56px 0 16px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 1.12rem; margin: 32px 0 12px; }
+  p { margin: 12px 0; }
+  a { color: var(--accent); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  .meta { color: var(--muted); font-size: 0.92rem; margin-bottom: 24px; }
+  .toc {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 14px 22px;
+    margin: 0 0 24px;
+    font-size: 0.95rem;
+  }
+  .toc ol { margin: 6px 0; padding-left: 20px; }
+  .toc ol ol { margin: 2px 0; }
+  .toc li { margin: 2px 0; }
+  .lead {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-left: 4px solid var(--accent);
+    border-radius: 10px;
+    padding: 18px 22px;
+    margin: 20px 0;
+  }
+  .analogy {
+    background: var(--accent-soft);
+    border-radius: 10px;
+    padding: 14px 18px;
+    margin: 16px 0;
+    color: #0a3069;
+  }
+  .analogy::before {
+    content: "비유";
+    display: inline-block;
+    font-weight: 700;
+    background: var(--accent);
+    color: #fff;
+    border-radius: 4px;
+    padding: 0 8px;
+    margin-right: 10px;
+    font-size: 0.85rem;
+  }
+  .warn-box { background: var(--warn-soft); border-radius: 10px; padding: 14px 18px; margin: 16px 0; }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 16px 0;
+    background: var(--card);
+    border-radius: 10px;
+    overflow: hidden;
+    font-size: 0.95rem;
+  }
+  th, td { padding: 10px 14px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+  th { background: #f0f3f6; font-weight: 650; }
+  tr:last-child td { border-bottom: none; }
+  code {
+    font-family: "SF Mono", Menlo, Consolas, monospace;
+    font-size: 0.9em;
+    background: var(--code-bg);
+    padding: 2px 6px;
+    border-radius: 4px;
+  }
+  pre {
+    background: #151b23;
+    color: #e6edf3;
+    padding: 18px 20px;
+    border-radius: 10px;
+    overflow-x: auto;
+    font-size: 0.88rem;
+    line-height: 1.6;
+    margin: 16px 0;
+  }
+  pre code { background: none; padding: 0; color: inherit; }
+  .tag-w, .tag-r {
+    display: inline-block;
+    border-radius: 999px;
+    padding: 1px 10px;
+    font-size: 0.85rem;
+    font-weight: 600;
+  }
+  .tag-w { background: var(--write-soft); color: var(--write); }
+  .tag-r { background: var(--read-soft); color: var(--read); }
+
+  /* ---------- 타임라인 ---------- */
+  .timeline { list-style: none; margin: 16px 0; padding: 0 0 0 18px; border-left: 3px solid var(--line); }
+  .timeline li { position: relative; margin: 0 0 14px; padding-left: 14px; }
+  .timeline li::before {
+    content: "";
+    position: absolute;
+    left: -26px;
+    top: 9px;
+    width: 11px;
+    height: 11px;
+    border-radius: 50%;
+    background: var(--accent);
+    border: 2px solid var(--bg);
+  }
+  .timeline .yr { font-weight: 700; color: var(--accent); margin-right: 8px; }
+
+  /* ---------- SVG 공통 ---------- */
+  .fig {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 16px 14px 10px;
+    margin: 20px 0;
+  }
+  .fig .caption { color: var(--muted); font-size: 0.88rem; margin: 0 0 6px 6px; }
+  svg.dia { width: 100%; height: auto; display: block; }
+  svg.dia text { font-family: inherit; }
+  svg.dia .node rect { fill: #f6f8fa; stroke: #afb8c1; stroke-width: 1.5; transition: fill 0.3s, stroke 0.3s; }
+  svg.dia .node text { font-size: 14px; text-anchor: middle; fill: var(--text); }
+  svg.dia .node .sub { font-size: 11.5px; fill: var(--muted); }
+  svg.dia .node.w rect { fill: var(--write-soft); stroke: var(--write); }
+  svg.dia .node.r rect { fill: var(--read-soft); stroke: var(--read); }
+  svg.dia .node.c rect { fill: var(--accent-soft); stroke: var(--accent); }
+  svg.dia .lbl { font-size: 12px; fill: var(--muted); text-anchor: middle; }
+  svg.dia .edge { stroke: #8c959f; stroke-width: 2; fill: none; transition: stroke 0.3s, stroke-width 0.3s; }
+  svg.dia .edge.dash { stroke-dasharray: 6 5; }
+  svg.dia .arrowhead { fill: #8c959f; }
+  svg.dia .zone { fill: none; stroke: var(--line); stroke-width: 1.5; stroke-dasharray: 4 4; }
+  svg.dia .zonelbl { font-size: 12px; font-weight: 600; fill: var(--muted); }
+
+  /* 단계 애니메이션에서 활성화된 요소 */
+  svg.dia .node.on rect { stroke-width: 3; fill: #fff8c5; stroke: #bf8700; }
+  svg.dia .edge.on { stroke: #bf8700; stroke-width: 3.5; }
+  svg.dia .val { font-size: 13px; font-weight: 700; text-anchor: middle; fill: var(--text); }
+  svg.dia .val.stale { fill: var(--warn); }
+
+  .ctrl { display: flex; align-items: center; gap: 12px; justify-content: center; margin-top: 8px; }
+  .ctrl button {
+    font: inherit;
+    font-size: 0.9rem;
+    padding: 6px 14px;
+    border-radius: 8px;
+    border: 1px solid var(--line);
+    background: #fff;
+    cursor: pointer;
+  }
+  .ctrl button:disabled { opacity: 0.4; cursor: default; }
+  .ctrl span { font-size: 0.9rem; color: var(--muted); min-width: 4em; text-align: center; }
+  .step-text { background: var(--code-bg); border-radius: 8px; padding: 12px 16px; margin: 12px 4px 0; font-size: 0.95rem; min-height: 4.2em; }
+
+  /* 레벨 탭 */
+  .tabs { display: flex; gap: 8px; flex-wrap: wrap; margin: 6px 0 10px 6px; }
+  .tabs button {
+    font: inherit;
+    font-size: 0.9rem;
+    padding: 6px 14px;
+    border-radius: 8px;
+    border: 1px solid var(--line);
+    background: #fff;
+    cursor: pointer;
+  }
+  .tabs button.on { background: var(--accent); color: #fff; border-color: var(--accent); }
+
+  .sources { font-size: 0.9rem; color: var(--muted); margin-top: 40px; padding-top: 16px; border-top: 1px solid var(--line); }
+  .sources ul { margin: 6px 0; padding-left: 20px; }
+  .related li { margin: 6px 0; }
+
+  @media (prefers-reduced-motion: reduce) {
+    svg.dia .node rect, svg.dia .edge { transition: none; }
+  }
+</style>
+</head>
+<body>
+<main>
+
+<h1>CQRS — 쓰기 모델과 읽기 모델을 나누는 패턴</h1>
+<div class="meta">최종 업데이트: 2026-12-02 | Fowler(2011)·Udi Dahan(2009)·Azure Architecture Center 기준</div>
+
+<nav class="toc" aria-label="목차">
+  <strong>목차</strong>
+  <ol>
+    <li><a href="#concept">개념</a></li>
+    <li><a href="#history">배경/역사</a></li>
+    <li><a href="#structure">핵심 구조 / 동작 원리</a>
+      <ol>
+        <li><a href="#cmd-query">① Command와 Query는 무엇이 다른가</a></li>
+        <li><a href="#levels">② 분리 수준 3단계</a></li>
+        <li><a href="#sync">③ 읽기 모델 동기화와 최종 일관성</a></li>
+        <li><a href="#code">④ 코드로 보는 분리</a></li>
+      </ol>
+    </li>
+    <li><a href="#compare">비교 / 선택 기준</a>
+      <ol>
+        <li><a href="#vs-cqs">CQS와 CQRS</a></li>
+        <li><a href="#vs-crud">CRUD와 CQRS</a></li>
+        <li><a href="#vs-es">Event Sourcing과 CQRS</a></li>
+        <li><a href="#tradeoff">장점과 비용</a></li>
+        <li><a href="#when">언제 쓰고 언제 피하는가</a></li>
+      </ol>
+    </li>
+    <li><a href="#related">관련 문서</a></li>
+  </ol>
+</nav>
+
+<h2 id="concept">개념</h2>
+
+<div class="lead">
+<strong>CQRS(Command Query Responsibility Segregation)</strong>는 데이터를 <strong>바꾸는 쪽(Command)</strong>과 <strong>읽는 쪽(Query)</strong>의 모델을 따로 두는 패턴이다.
+하나의 모델로 쓰기와 읽기를 모두 처리하는 CRUD와 달리, 쓰기에는 규칙 검증에 맞는 모델을, 읽기에는 화면에 맞는 모델을 각각 쓴다.
+</div>
+
+<div class="analogy">
+식당의 <strong>주방과 메뉴판</strong>이다. 주문(Command)은 주방으로 가서 요리가 되고, 손님이 보는 메뉴판(Query)은 보기 좋게 정리된 별도 결과물이다. 주방 구조와 메뉴판 구성을 똑같이 맞출 이유가 없다. 각자 목적에 맞게 만들면 된다.
+</div>
+
+<ul>
+  <li><strong>왜 나누나</strong>: 쓰기는 "규칙을 지키며 정확히 저장"이 목표이고, 읽기는 "필요한 모양으로 빠르게 반환"이 목표다. 한 모델이 둘을 다 만족하려 하면 양쪽이 모두 어중간해진다.</li>
+  <li><strong>무엇을 나누나</strong>: 핵심은 <strong>모델(코드 구조)</strong>의 분리다. DB를 꼭 둘로 쪼개야 하는 것은 아니다. 이 점이 가장 자주 오해된다.</li>
+  <li><strong>대가</strong>: 모델이 두 벌이 되고, 저장소까지 나누면 쓰기 직후 읽기에 옛 값이 보일 수 있다(최종 일관성).</li>
+  <li><strong>범위</strong>: 시스템 전체가 아니라 필요한 도메인(bounded context)에만 적용하는 것이 원칙이다.</li>
+</ul>
+
+<h2 id="history">배경/역사</h2>
+
+<p>CQRS는 하루아침에 발명된 것이 아니라 <strong>메서드 수준의 규칙(CQS)이 서비스·아키텍처 수준으로 커진 것</strong>이다. 한계는 분명했다. 한 모델에 읽기와 쓰기를 모두 담으면, 협업 환경(여러 사용자가 같은 데이터를 고침)에서 화면에 보이는 데이터는 이미 낡았는데 모델은 그 사실을 다루지 못했다.</p>
+
+<ul class="timeline">
+  <li><span class="yr">뿌리</span><strong>CQS</strong> — Bertrand Meyer가 책 <em>Object-Oriented Software Construction</em>에서 "메서드는 값을 돌려주는 조회이거나 상태를 바꾸는 명령이어야 하며 둘을 섞지 않는다"는 원칙을 제시. 메서드 수준의 규칙이다.</li>
+  <li><span class="yr">2008</span><strong>Udi Dahan</strong> — 블로그에서 CQRS를 SOA와 함께 적용하는 강의를 공개. (Wikipedia는 그를 CQRS의 선구자로 소개)</li>
+  <li><span class="yr">2009</span><strong>Clarified CQRS</strong> — Dahan이 2009년 12월 글로 협업(collaboration)과 낡은 데이터(staleness)라는 두 문제를 풀기 위한 구조로 CQRS를 정리.</li>
+  <li><span class="yr">2010경</span><strong>Greg Young</strong> — "CQRS"라는 이름과 정형화된 설명(CQRS Documents)으로 대중화. Fowler도 자신이 이 패턴을 처음 들은 사람이 Young이라고 밝힘.</li>
+  <li><span class="yr">2011</span><strong>Martin Fowler</strong> — 2011년 7월 14일 bliki에 <em>CQRS</em> 글을 올려 널리 알림. "대부분의 시스템에서는 위험한 복잡도를 더한다"는 경고도 함께 남김.</li>
+  <li><span class="yr">현재</span>Microsoft Azure Architecture Center가 정식 클라우드 디자인 패턴으로 수록. Event Sourcing·메시지 브로커·MSA와 함께 쓰는 것이 흔하다.</li>
+</ul>
+
+<h2 id="structure">핵심 구조 / 동작 원리</h2>
+
+<h3 id="cmd-query">① Command와 Query는 무엇이 다른가</h3>
+
+<p>결론부터 말하면 <strong>Command는 "의도"를 전달하고 Query는 "화면에 필요한 모양"을 돌려준다.</strong></p>
+
+<table>
+  <thead>
+    <tr><th></th><th><span class="tag-w">Command (쓰기)</span></th><th><span class="tag-r">Query (읽기)</span></th></tr>
+  </thead>
+  <tbody>
+    <tr><td>하는 일</td><td>상태를 바꾼다</td><td>상태를 바꾸지 않고 값만 돌려준다</td></tr>
+    <tr><td>이름 짓기</td><td>업무 의도 — <code>BookRoom</code> ("방 예약")</td><td>화면 중심 — <code>OrderSummaryView</code></td></tr>
+    <tr><td>모양</td><td>도메인 모델(Aggregate), 정규화된 구조</td><td>DTO·뷰, 조인을 미리 끝낸 비정규화 구조</td></tr>
+    <tr><td>검증</td><td>입력 검증 + 현재 상태에 따른 비즈니스 규칙</td><td>도메인 로직 없음</td></tr>
+    <tr><td>실패</td><td>규칙 위반으로 거절될 수 있음 (큐로 비동기 처리도 가능)</td><td>거절 개념이 없음</td></tr>
+  </tbody>
+</table>
+
+<p><strong>의도 중심의 예시</strong>: Azure 문서는 호텔 예약 앱에서 "<code>ReservationStatus</code>를 <code>Reserved</code>로 설정"이 아니라 "방 예약(Book hotel room)"이라는 명령을 쓰라고 한다. 사용자가 무엇을 하려 했는지가 남아야 비즈니스 규칙을 붙일 수 있기 때문이다.</p>
+
+<p><strong>Command는 보낸다, Event는 알린다</strong>: Dahan은 클라이언트가 Command를 핸들러에 <em>보내는</em> 것이고 <em>발행(publish)</em>하는 것이 아니라고 구분한다. 이미 일어난 사실을 알리는 것은 Event다. 이름이 헷갈리기 쉬우므로 Command는 명령형(<code>CreateOrder</code>), Event는 과거형(<code>OrderCreated</code>)으로 짓는다.</p>
+
+<h3 id="levels">② 분리 수준 3단계</h3>
+
+<p>CQRS는 하나의 고정 구현이 아니라 <strong>어디까지 나누느냐에 따른 스펙트럼</strong>이다. 아래 탭으로 단계를 바꿔 보면 무엇이 추가로 갈라지는지 보인다.</p>
+
+<div class="fig">
+  <p class="caption">▶ 탭을 눌러 분리 수준을 바꿔 보세요</p>
+  <div class="tabs" id="lv-tabs" role="tablist">
+    <button type="button" data-i="0" class="on">1단계 · 모델만 분리</button>
+    <button type="button" data-i="1">2단계 · 저장소까지 분리</button>
+    <button type="button" data-i="2">3단계 · Event Sourcing 결합</button>
+  </div>
+  <svg class="dia" viewBox="0 0 900 250" role="img" aria-label="CQRS 분리 수준: 모델 분리, 저장소 분리, 이벤트 소싱 결합의 구조 비교" id="lv-svg">
+    <defs>
+      <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+        <path d="M0,0 L10,5 L0,10 z" class="arrowhead"/>
+      </marker>
+    </defs>
+    <!-- 클라이언트 -->
+    <g class="node c"><rect x="20" y="95" width="120" height="60" rx="10"/><text x="80" y="130">클라이언트</text></g>
+
+    <!-- 쓰기 경로 -->
+    <g class="node w"><rect x="230" y="25" width="170" height="60" rx="10"/><text x="315" y="50">쓰기 모델</text><text class="sub" x="315" y="70">도메인 규칙·트랜잭션</text></g>
+    <!-- 읽기 경로 -->
+    <g class="node r"><rect x="230" y="165" width="170" height="60" rx="10"/><text x="315" y="190">읽기 모델</text><text class="sub" x="315" y="210">DTO·뷰, 비정규화</text></g>
+
+    <path class="edge" d="M140,110 L230,60" marker-end="url(#ah)"/>
+    <path class="edge" d="M140,140 L230,195" marker-end="url(#ah)"/>
+    <text class="lbl" x="170" y="78">Command</text>
+    <text class="lbl" x="172" y="178">Query</text>
+
+    <!-- 저장소 (단계마다 바뀜) -->
+    <g class="node" id="lv-db-w"><rect x="520" y="25" width="190" height="60" rx="10"/><text x="615" y="50" id="lv-db-w-t">단일 DB</text><text class="sub" x="615" y="70" id="lv-db-w-s">쓰기·읽기가 같은 DB 공유</text></g>
+    <g class="node" id="lv-db-r"><rect x="520" y="165" width="190" height="60" rx="10"/><text x="615" y="190" id="lv-db-r-t">단일 DB</text><text class="sub" x="615" y="210" id="lv-db-r-s">같은 테이블을 서로 다른 모델로</text></g>
+
+    <path class="edge" d="M400,55 L520,55" marker-end="url(#ah)"/>
+    <path class="edge" d="M520,195 L400,195" marker-end="url(#ah)"/>
+
+    <!-- 동기화 화살표 (2단계부터) -->
+    <path class="edge dash" id="lv-sync" d="M615,85 L615,165" marker-end="url(#ah)" style="opacity:0"/>
+    <text class="lbl" id="lv-sync-t" x="700" y="130" style="opacity:0">변경 전파(이벤트/CDC)</text>
+  </svg>
+  <p class="step-text" id="lv-text"></p>
+</div>
+
+<table>
+  <thead>
+    <tr><th>단계</th><th>쓰기·읽기 모델</th><th>저장소</th><th>복잡도</th><th>최종 일관성</th></tr>
+  </thead>
+  <tbody>
+    <tr><td><strong>1. 모델만 분리</strong></td><td>클래스·계층이 다름</td><td>단일 DB 공유</td><td>낮음</td><td>없음 (같은 DB라 바로 보임)</td></tr>
+    <tr><td><strong>2. 저장소까지 분리</strong></td><td>다름</td><td>쓰기 DB + 읽기 DB(복제본·검색 엔진·캐시·뷰)</td><td>중간</td><td>생김 (전파 지연만큼)</td></tr>
+    <tr><td><strong>3. Event Sourcing 결합</strong></td><td>이벤트 → 읽기 뷰로 투영</td><td>이벤트 저장소 + 조회용 DB</td><td>높음</td><td>생김</td></tr>
+  </tbody>
+</table>
+
+<p>실무 도입은 대부분 <strong>1~2단계</strong>다. 3단계는 CQRS의 필수 요소가 아니라 <strong>선택적 조합</strong>이라는 점을 놓치면 "CQRS = 이벤트 소싱 + 두 개의 DB"라는 오해로 이어진다.</p>
+
+<h3 id="sync">③ 읽기 모델 동기화와 최종 일관성</h3>
+
+<p>저장소를 나누는 순간 <strong>"쓰기 DB의 변경을 읽기 DB에 어떻게 옮기나"</strong>가 설계의 중심이 된다. 흔한 방식은 쓰기 쪽이 변경 사실을 <strong>이벤트</strong>로 내보내고, 읽기 쪽 소비자(Projector)가 받아서 읽기 DB를 갱신하는 것이다.</p>
+
+<div class="analogy">
+은행 지점에서 입금하면 지점 장부(쓰기)에는 바로 반영되지만, 본점 조회 시스템(읽기)에는 몇 초 뒤에 올라가는 것과 같다. 그 사이에 본점 화면을 보면 옛 잔액이 보인다.
+</div>
+
+<div class="fig">
+  <p class="caption">▶ "다음"을 눌러 주문 1건이 생기고 조회에 반영되기까지 따라가 보세요</p>
+  <svg class="dia" viewBox="0 0 900 340" role="img" aria-label="Command가 쓰기 DB에 저장되고 이벤트로 전파되어 읽기 DB가 갱신되기까지의 단계와, 그 사이 조회에 옛 값이 보이는 구간" id="sy-svg">
+    <rect class="zone" x="190" y="12" width="700" height="130" rx="12"/>
+    <text class="zonelbl" x="204" y="32">쓰기 측</text>
+    <rect class="zone" x="190" y="196" width="700" height="130" rx="12"/>
+    <text class="zonelbl" x="204" y="216">읽기 측</text>
+
+    <g class="node c" id="n-client"><rect x="20" y="130" width="120" height="70" rx="10"/><text x="80" y="170">클라이언트</text></g>
+
+    <g class="node w" id="n-ch"><rect x="215" y="45" width="150" height="62" rx="10"/><text x="290" y="72">Command</text><text class="sub" x="290" y="92">Handler</text></g>
+    <g class="node w" id="n-wdb"><rect x="420" y="45" width="150" height="62" rx="10"/><text x="495" y="72">쓰기 DB</text><text class="val" id="v-w" x="495" y="94">주문 0건</text></g>
+    <g class="node" id="n-ev"><rect x="660" y="45" width="200" height="62" rx="10"/><text x="760" y="72">이벤트 전파</text><text class="sub" x="760" y="92">브로커 / Outbox / CDC</text></g>
+
+    <g class="node r" id="n-qh"><rect x="215" y="230" width="150" height="62" rx="10"/><text x="290" y="257">Query</text><text class="sub" x="290" y="277">Handler</text></g>
+    <g class="node r" id="n-rdb"><rect x="420" y="230" width="150" height="62" rx="10"/><text x="495" y="257">읽기 DB</text><text class="val stale" id="v-r" x="495" y="279">주문 0건</text></g>
+    <g class="node" id="n-pj"><rect x="660" y="230" width="200" height="62" rx="10"/><text x="760" y="257">Projector</text><text class="sub" x="760" y="277">이벤트 → 읽기 모델 갱신</text></g>
+
+    <path class="edge" id="e-c-ch" d="M140,150 L215,85" marker-end="url(#ah)"/>
+    <path class="edge" id="e-ch-w" d="M365,76 L420,76" marker-end="url(#ah)"/>
+    <path class="edge" id="e-w-ev" d="M570,76 L660,76" marker-end="url(#ah)"/>
+    <path class="edge dash" id="e-ev-pj" d="M760,107 L760,230" marker-end="url(#ah)"/>
+    <path class="edge" id="e-pj-r" d="M660,261 L570,261" marker-end="url(#ah)"/>
+    <path class="edge" id="e-c-qh" d="M140,180 L215,255" marker-end="url(#ah)"/>
+    <path class="edge" id="e-qh-r" d="M365,261 L420,261" marker-end="url(#ah)"/>
+    <text class="lbl" x="172" y="104">Command</text>
+    <text class="lbl" x="172" y="236">Query</text>
+  </svg>
+
+  <div class="ctrl">
+    <button id="sy-prev" type="button">◀ 이전</button>
+    <span id="sy-count">1 / 7</span>
+    <button id="sy-next" type="button">다음 ▶</button>
+  </div>
+  <p class="step-text" id="sy-text"></p>
+</div>
+
+<p><strong>최종 일관성(eventual consistency)</strong>은 "지금은 어긋나도 시간이 지나면 같아진다"는 보장이다. "이 순간 조회하면" 단계처럼 쓰기 직후 읽으면 옛 값이 보인다는 것을 설계에서 받아들여야 한다. 대응책은 대표적으로 세 가지다.</p>
+
+<table>
+  <thead>
+    <tr><th>대응</th><th>방법</th><th>주의</th></tr>
+  </thead>
+  <tbody>
+    <tr><td>화면에서 흡수</td><td>쓰기 응답으로 받은 값을 화면에 바로 반영(낙관적 UI), 또는 "처리 중" 표시</td><td>새로고침하면 옛 값이 보일 수 있다</td></tr>
+    <tr><td>쓰기 DB에서 읽기</td><td>"내가 방금 쓴 것"만 쓰기 쪽에서 조회</td><td>읽기 부하 분리 효과가 줄어든다</td></tr>
+    <tr><td>버전 확인</td><td>Command 응답에 버전을 담고, 읽기 쪽이 그 버전에 도달했을 때만 응답</td><td>구현이 복잡하다</td></tr>
+  </tbody>
+</table>
+
+<p>저장소가 둘이면 <strong>"DB 저장 + 이벤트 발행"을 원자적으로 할 수 없다</strong>는 문제도 생긴다. DB는 커밋됐는데 브로커 전송이 실패하면 읽기 모델이 영영 갱신되지 않는다. Azure 문서는 이를 <a href="MSA/트랜잭셔널-아웃박스-패턴.html">트랜잭셔널 아웃박스 패턴</a>으로 풀고, Projector를 <strong>멱등(idempotent)</strong>하게 만들어 중복 전달을 견디게 하라고 권한다. 같은 이벤트가 두 번 와도 결과가 같아야 한다는 뜻이다.</p>
+
+<h3 id="code">④ 코드로 보는 분리</h3>
+
+<p>핵심은 <code>Order</code>(쓰기 도메인 모델)와 <code>OrderSummaryView</code>(읽기 전용 모델)가 <strong>서로 다른 클래스</strong>라는 점이다. 1단계라면 이 두 갈래가 같은 DB를 바라봐도 이미 CQRS다.</p>
+
+<p><strong>Command — 상태만 바꾸고 결과를 반환하지 않는다</strong></p>
+<pre><code>public record CreateOrderCommand(String userId, List&lt;Long&gt; itemIds) {}
+
+@Service
+class OrderCommandHandler {
+    @Transactional
+    public void handle(CreateOrderCommand cmd) {
+        Order order = Order.create(cmd.userId(), cmd.itemIds()); // 규칙 검증
+        orderRepository.save(order);
+    }
+}</code></pre>
+
+<p><strong>Query — 상태를 바꾸지 않고 화면용 모델을 그대로 반환</strong></p>
+<pre><code>public record OrderSummaryView(Long orderId, String status, int totalPrice) {}
+
+@Service
+class OrderQueryHandler {
+    public List&lt;OrderSummaryView&gt; handle(String userId) {
+        // 조인·계산을 미리 끝낸 뷰 (도메인 객체를 거치지 않는다)
+        return orderViewRepository.findSummariesByUser(userId);
+    }
+}</code></pre>
+
+<p><strong>Projector — 이벤트를 받아 읽기 모델을 갱신 (2단계 이상)</strong></p>
+<pre><code>@KafkaListener(topics = "order-events")
+void on(OrderCreated e) {
+    // 같은 이벤트가 두 번 와도 결과가 같도록 upsert
+    orderViewRepository.upsert(e.orderId(), "CREATED", e.totalPrice());
+}</code></pre>
+
+<p>Command가 <code>void</code>인 것은 CQS 원칙에서 온 관례다. 생성된 ID가 필요하면 클라이언트가 미리 ID(UUID)를 만들어 Command에 담는 방식도 쓴다.</p>
+
+<h2 id="compare">비교 / 선택 기준</h2>
+
+<h3 id="vs-cqs">CQS와 CQRS</h3>
+
+<p>CQRS는 CQS를 시스템 단위로 끌어올린 것이다. 이름이 비슷해서 둘을 같은 것으로 알기 쉽다.</p>
+
+<table>
+  <thead>
+    <tr><th>구분</th><th>CQS</th><th>CQRS</th></tr>
+  </thead>
+  <tbody>
+    <tr><td>적용 수준</td><td><strong>메서드</strong></td><td><strong>모델 / 서비스 / 아키텍처</strong></td></tr>
+    <tr><td>규칙</td><td>메서드는 명령(상태 변경, 반환 없음) 또는 조회(반환, 부수효과 없음) 중 하나</td><td>쓰기 모델과 읽기 모델을 분리</td></tr>
+    <tr><td>제안자</td><td>Bertrand Meyer</td><td>Greg Young이 대중화, Udi Dahan이 선구</td></tr>
+    <tr><td>예외</td><td>Fowler는 <code>stack.pop()</code>처럼 값을 반환하며 상태도 바꾸는 유용한 관용구는 예외로 인정</td><td>해당 없음</td></tr>
+  </tbody>
+</table>
+
+<h3 id="vs-crud">CRUD와 CQRS</h3>
+
+<table>
+  <thead>
+    <tr><th>구분</th><th>CRUD (단일 모델)</th><th>CQRS</th></tr>
+  </thead>
+  <tbody>
+    <tr><td>모델</td><td>쓰기·읽기가 한 모델(엔티티)</td><td>쓰기·읽기 모델 분리</td></tr>
+    <tr><td>읽기 최적화</td><td>엔티티 구조에 묶임, 조인이 복잡해지기 쉬움</td><td>화면에 맞게 비정규화·캐시·검색 엔진 사용 가능</td></tr>
+    <tr><td>확장</td><td>읽기 부하가 늘면 전체를 함께 확장</td><td>읽기 쪽만 독립 확장</td></tr>
+    <tr><td>코드량·학습 비용</td><td>적음</td><td>두 벌 + 동기화 장치</td></tr>
+    <tr><td>일관성</td><td>단순 (즉시 일관)</td><td>저장소 분리 시 최종 일관성</td></tr>
+  </tbody>
+</table>
+
+<h3 id="vs-es">Event Sourcing과 CQRS</h3>
+
+<p>둘은 자주 같이 나오지만 <strong>서로를 요구하지 않는다.</strong> CQRS는 "모델을 나눈다", Event Sourcing은 "상태 대신 변경 이벤트를 저장한다"는 별개의 결정이다. 다만 이벤트 저장소는 현재 상태를 바로 조회하기 어려워 읽기 모델(Projection)이 사실상 필수이므로, Event Sourcing을 쓰면 CQRS가 따라오는 경우가 많다. 반대는 성립하지 않는다. 자세한 내용은 <a href="Event-Sourcing.md">Event Sourcing</a> 문서를 본다.</p>
+
+<h3 id="tradeoff">장점과 비용</h3>
+
+<table>
+  <thead>
+    <tr><th>장점</th><th>비용 / 주의</th></tr>
+  </thead>
+  <tbody>
+    <tr><td>읽기·쓰기를 <strong>독립적으로 확장</strong> (읽기가 훨씬 많은 서비스에 유리)</td><td>모델·코드가 <strong>두 벌</strong>이 되어 복잡도와 코드량이 늘어난다. ORM이 스키마에서 CQRS 코드를 자동 생성해 주지도 못한다</td></tr>
+    <tr><td>읽기 모델을 화면에 맞게 <strong>비정규화</strong>해 쿼리가 단순하고 빠르다</td><td>저장소 분리 시 쓰기 직후 조회가 어긋나는 <strong>최종 일관성</strong>을 받아들여야 한다</td></tr>
+    <tr><td>복잡한 쓰기 규칙을 조회 관심사에서 <strong>격리</strong>해 도메인 모델이 깨끗해진다</td><td>동기화 파이프라인(브로커, Projector, 재처리)의 <strong>운영 부담</strong></td></tr>
+    <tr><td>쓰기 쪽에만 쓰기 권한을 두는 식으로 <strong>보안 경계</strong>를 나누기 쉽다</td><td>메시지 유실·중복·순서 문제를 직접 다뤄야 한다</td></tr>
+    <tr><td>팀을 쓰기 팀과 읽기·UI 팀으로 나눠 <strong>독립 개발</strong>하기 쉽다</td><td>잘못된 곳에 쓰면 생산성은 떨어지고 위험만 커진다</td></tr>
+  </tbody>
+</table>
+
+<div class="warn-box">
+Fowler의 경고: "대부분의 시스템에서 CQRS는 위험한 복잡도를 더한다." 그는 CQRS가 구성원 모두에게 상당한 사고 전환을 요구하며, 자신이 본 사례 중 다수가 잘 풀리지 않았다고 말한다. 시스템 전체가 아니라 <strong>특정 bounded context에만</strong> 적용하고, 조회가 무거운 것뿐이라면 읽기 전용 리포팅 DB만으로 충분한지 먼저 따져 보라고 권한다.
+</div>
+
+<h3 id="when">언제 쓰고 언제 피하는가</h3>
+
+<table>
+  <thead>
+    <tr><th>이럴 때 쓴다</th><th>이럴 때 피한다</th></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>
+        <ul>
+          <li>읽기와 쓰기의 부하·요구사항 차이가 크다 (쓰기는 적고 조회는 폭발적인 커머스 등)</li>
+          <li>쓰기 도메인 규칙이 복잡하고, 조회는 다양한 모양이 빠르게 필요하다</li>
+          <li>여러 사용자가 같은 데이터를 동시에 고치는 협업 도메인 (Dahan의 출발점)</li>
+          <li>이벤트 기반 구조나 <a href="MSA/MSA란.md">MSA</a>에서 서비스별 독립 확장이 필요하다</li>
+        </ul>
+      </td>
+      <td>
+        <ul>
+          <li>도메인이나 비즈니스 규칙이 단순해서 CRUD로 충분하다</li>
+          <li>쓰기 직후 읽기에 옛 값이 보이는 것을 도저히 허용할 수 없다 (저장소 분리 시)</li>
+          <li>팀이 비동기 메시징·멱등 처리·재처리를 운영할 준비가 안 되어 있다</li>
+          <li>조회가 느린 것뿐이라면 인덱스, 캐시, 읽기 전용 복제본이 먼저다</li>
+        </ul>
+      </td>
+    </tr>
+  </tbody>
+</table>
+
+<p>정리하면 CQRS는 "기본 선택지"가 아니라 <strong>특정 문제를 풀기 위한 도구</strong>다. 면접에서 "CQRS를 쓰면 무엇이 좋은가"를 물으면 장점보다 먼저 <strong>"언제 쓰지 말아야 하는가"와 최종 일관성 처리 방법</strong>을 함께 답하는 것이 좋다.</p>
+
+<h2 id="related" class="related">관련 문서</h2>
+<ul class="related">
+  <li><a href="Event-Sourcing.md">Event Sourcing</a> — CQRS와 자주 결합되는 선택적 짝 패턴, 이벤트를 읽기 모델로 투영하는 구조</li>
+  <li><a href="MSA/트랜잭셔널-아웃박스-패턴.html">트랜잭셔널 아웃박스 패턴</a> — "DB 저장 + 이벤트 발행"의 원자성을 보장해 읽기 모델 동기화를 안전하게 만드는 방법</li>
+  <li><a href="MSA/메시지-릴레이-프로세스.html">메시지 릴레이 프로세스</a> — Outbox 이벤트를 브로커로 전달하는 워커 (Polling / CDC)</li>
+  <li><a href="MSA/MSA란.md">MSA란</a> — 서비스별 독립 확장과 데이터 분리 맥락</li>
+  <li><a href="../../Messaging-System/메시지-브로커.md">메시지 브로커</a> — 읽기/쓰기 모델 동기화 전파 수단과 전달 보장 모델</li>
+  <li><a href="../../개발문화/개발방법론/DDD.md">DDD</a> — 쓰기 모델의 Aggregate와 bounded context 개념의 출처</li>
+  <li><a href="REST-Architecture.md">REST Architecture</a> — 또 다른 아키텍처 스타일</li>
+</ul>
+
+<div class="sources">
+  <strong>출처</strong>
+  <ul>
+    <li><a href="https://martinfowler.com/bliki/CQRS.html">bliki: CQRS — Martin Fowler (2011-07-14)</a></li>
+    <li><a href="https://martinfowler.com/bliki/CommandQuerySeparation.html">bliki: CommandQuerySeparation — Martin Fowler</a></li>
+    <li><a href="http://udidahan.com/2009/12/09/clarified-cqrs/">Clarified CQRS — Udi Dahan (2009-12-09)</a></li>
+    <li><a href="https://learn.microsoft.com/en-us/azure/architecture/patterns/cqrs">CQRS Pattern — Azure Architecture Center</a></li>
+    <li><a href="https://en.wikipedia.org/wiki/Command_Query_Responsibility_Segregation">Command Query Responsibility Segregation — Wikipedia</a></li>
+  </ul>
+</div>
+
+</main>
+
+<script>
+(function () {
+  /* ---------- ② 분리 수준 탭 ---------- */
+  var LV = [
+    {
+      w: ['단일 DB', '쓰기·읽기가 같은 DB 공유'],
+      r: ['단일 DB', '같은 테이블을 서로 다른 모델로'],
+      sync: false,
+      text: '<strong>1단계</strong>: 클래스와 계층만 쓰기/읽기로 나눈다. DB는 하나라서 쓰기 직후에도 바로 조회되고, 동기화 장치가 필요 없다. 가장 싸게 시작하는 CQRS다.'
+    },
+    {
+      w: ['쓰기 DB', '정규화·트랜잭션 (RDBMS)'],
+      r: ['읽기 DB', '비정규화 뷰·검색엔진·캐시'],
+      sync: true,
+      text: '<strong>2단계</strong>: 저장소도 나눠서 읽기 쪽을 조회에 맞는 기술로 바꿀 수 있다. 대신 쓰기의 변경을 읽기로 옮기는 <strong>전파 경로</strong>가 생기고, 그 지연만큼 최종 일관성을 받아들여야 한다.'
+    },
+    {
+      w: ['이벤트 저장소', '변경 이벤트를 append-only로 저장'],
+      r: ['읽기 DB (Projection)', '이벤트를 재생해 만든 뷰'],
+      sync: true,
+      text: '<strong>3단계</strong>: 쓰기 측이 현재 상태가 아니라 <strong>이벤트의 나열</strong>을 저장하고, 읽기 모델은 그 이벤트를 투영해 만든다. 이력 추적과 읽기 모델 재구성이 쉬운 대신 설계·운영 난이도가 가장 높다.'
+    }
+  ];
+  var tabs = document.querySelectorAll('#lv-tabs button');
+  function setT(id, v) { document.getElementById(id).textContent = v; }
+  function lv(i) {
+    var d = LV[i];
+    setT('lv-db-w-t', d.w[0]); setT('lv-db-w-s', d.w[1]);
+    setT('lv-db-r-t', d.r[0]); setT('lv-db-r-s', d.r[1]);
+    document.getElementById('lv-db-w').setAttribute('class', 'node ' + (i === 0 ? '' : 'w'));
+    document.getElementById('lv-db-r').setAttribute('class', 'node ' + (i === 0 ? '' : 'r'));
+    document.getElementById('lv-sync').style.opacity = d.sync ? '1' : '0';
+    document.getElementById('lv-sync-t').style.opacity = d.sync ? '1' : '0';
+    document.getElementById('lv-text').innerHTML = d.text;
+    for (var k = 0; k < tabs.length; k++) tabs[k].classList.toggle('on', k === i);
+  }
+  for (var k = 0; k < tabs.length; k++) {
+    tabs[k].addEventListener('click', function (e) {
+      lv(parseInt(e.currentTarget.getAttribute('data-i'), 10));
+    });
+  }
+  lv(0);
+
+  /* ---------- ③ 동기화 단계 ---------- */
+  var SY = [
+    { on: [], w: '주문 0건', r: '주문 0건', stale: false,
+      text: '<strong>시작 상태</strong>: 쓰기 DB와 읽기 DB 모두 주문이 0건이다. 두 저장소는 같은 사실을 서로 다른 모양으로 들고 있다.' },
+    { on: ['n-client', 'e-c-ch', 'n-ch'], w: '주문 0건', r: '주문 0건', stale: false,
+      text: '<strong>Command 도착</strong>: 클라이언트가 <code>CreateOrder</code> 명령을 Command Handler로 <em>보낸다</em>. 명령은 의도를 담고 있어서 거절될 수 있다.' },
+    { on: ['n-ch', 'e-ch-w', 'n-wdb'], w: '주문 1건', r: '주문 0건', stale: true,
+      text: '<strong>쓰기 DB 저장</strong>: 핸들러가 규칙을 검증하고 트랜잭션으로 저장한다. 쓰기 측은 여기서 <strong>이미 성공</strong>이다. 이 시점부터 읽기 DB는 한 박자 늦다.' },
+    { on: ['n-wdb', 'e-w-ev', 'n-ev', 'e-ev-pj'], w: '주문 1건', r: '주문 0건', stale: true,
+      text: '<strong>이벤트 전파</strong>: "주문이 생겼다"는 이벤트가 만들어져 브로커로 나간다. 저장과 발행을 함께 보장하려면 아웃박스 패턴이 필요하다. 읽기 DB는 아직 그대로다.' },
+    { on: ['n-client', 'e-c-qh', 'n-qh', 'e-qh-r', 'n-rdb'], w: '주문 1건', r: '주문 0건', stale: true,
+      text: '<strong>이 순간 조회하면</strong>: 클라이언트가 Query를 보내면 읽기 DB에서 <strong>주문 0건</strong>이 돌아온다. 방금 만든 주문이 안 보이는 구간이며, 이것이 <strong>최종 일관성</strong>의 실체다.' },
+    { on: ['n-ev', 'e-ev-pj', 'n-pj', 'e-pj-r', 'n-rdb'], w: '주문 1건', r: '주문 1건', stale: false,
+      text: '<strong>Projector가 읽기 DB 갱신</strong>: 이벤트를 소비해 읽기 모델을 갱신한다. 같은 이벤트가 중복 도착해도 결과가 같도록 upsert 같은 멱등 처리를 해야 한다.' },
+    { on: ['n-client', 'e-c-qh', 'n-qh', 'e-qh-r', 'n-rdb'], w: '주문 1건', r: '주문 1건', stale: false,
+      text: '<strong>다시 조회</strong>: 이제 읽기 DB에도 반영되어 <strong>주문 1건</strong>이 보인다. 두 저장소가 수렴했다. 걸린 시간이 곧 전파 지연이다.' }
+  ];
+  var ids = ['n-client', 'n-ch', 'n-wdb', 'n-ev', 'n-qh', 'n-rdb', 'n-pj',
+             'e-c-ch', 'e-ch-w', 'e-w-ev', 'e-ev-pj', 'e-pj-r', 'e-c-qh', 'e-qh-r'];
+  var idx = 0;
+  var prev = document.getElementById('sy-prev');
+  var next = document.getElementById('sy-next');
+  function sy(i) {
+    idx = Math.max(0, Math.min(SY.length - 1, i));
+    var st = SY[idx];
+    for (var k = 0; k < ids.length; k++) {
+      var el = document.getElementById(ids[k]);
+      var on = st.on.indexOf(ids[k]) !== -1;
+      el.classList.toggle('on', on);
+    }
+    document.getElementById('v-w').textContent = st.w;
+    var vr = document.getElementById('v-r');
+    vr.textContent = st.r;
+    vr.setAttribute('class', st.stale ? 'val stale' : 'val');
+    document.getElementById('sy-count').textContent = (idx + 1) + ' / ' + SY.length;
+    document.getElementById('sy-text').innerHTML = st.text;
+    prev.disabled = idx === 0;
+    next.disabled = idx === SY.length - 1;
+  }
+  prev.addEventListener('click', function () { sy(idx - 1); });
+  next.addEventListener('click', function () { sy(idx + 1); });
+  sy(0);
+})();
+</script>
+</body>
+</html>

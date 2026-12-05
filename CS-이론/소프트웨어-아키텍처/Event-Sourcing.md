@@ -13,7 +13,7 @@
 ## 배경/역사
 
 - **원전 — Martin Fowler (2005)**: 2000년대 중반 이벤트 기반 시스템 패턴을 정리하며 [Event Sourcing](https://martinfowler.com/eaaDev/EventSourcing.html) 문서로 패턴을 공식화하고 기반 용어를 확립.
-- **명명·대중화 — Greg Young**: "event sourcing"이라는 용어를 만들고, [CQRS](CQRS.md)를 제안하는 시점에 함께 실무 패턴으로 발전시켜 공개적으로 알림. Event Sourcing과 CQRS를 함께 정형화한 실무가로 평가됨.
+- **명명·대중화 — Greg Young**: "event sourcing"이라는 용어를 만들고, [CQRS](CQRS.html)를 제안하는 시점에 함께 실무 패턴으로 발전시켜 공개적으로 알림. Event Sourcing과 CQRS를 함께 정형화한 실무가로 평가됨.
 - **현재**: DDD(도메인 주도 설계)·[MSA](MSA/MSA란.md)·이벤트 기반 아키텍처에서 핵심 기법으로 자리잡음. 전용 저장소(EventStoreDB/Kurrent)와 Axon Framework 등이 이를 직접 지원.
 
 ## 상태 저장 방식과의 비교
@@ -34,7 +34,7 @@
 | **Event Store** | 이벤트를 append-only로 저장하는 저장소 (재생의 원천) |
 | **Aggregate** | 이벤트를 적용해 현재 상태를 계산하는 도메인 객체 |
 | **Snapshot** | 특정 시점 상태를 캐싱해 재생 비용을 줄이는 최적화 |
-| **Projection** | 이벤트를 조회용 읽기 모델로 변환 ([CQRS](CQRS.md)의 읽기 측) |
+| **Projection** | 이벤트를 조회용 읽기 모델로 변환 ([CQRS](CQRS.html)의 읽기 측) |
 
 ## 동작 흐름
 
@@ -100,13 +100,13 @@ class Account {
 
 - **CQRS 없는 Event Sourcing**: 이벤트로 상태를 관리하되 조회도 재생으로 처리 — 조회 성능이 떨어져 실무에선 드묾.
 - **Event Sourcing 없는 CQRS**: 쓰기/읽기 모델만 분리, 저장은 일반 DB — 흔한 형태.
-- **둘의 결합**: 쓰기 측은 이벤트로 저장, Projection으로 [CQRS](CQRS.md)의 읽기 모델을 만든다 — 가장 강력하지만 가장 복잡한 조합.
+- **둘의 결합**: 쓰기 측은 이벤트로 저장, Projection으로 [CQRS](CQRS.html)의 읽기 모델을 만든다 — 가장 강력하지만 가장 복잡한 조합.
 
 > 즉 Event Sourcing은 CQRS의 **선택적 짝**이지 필수 전제가 아니다. 단순 도메인이라면 둘 다 도입하지 않는 것이 정답.
 
 ## 관련 문서
 
-- [CQRS.md](CQRS.md) — 자주 결합되는 짝 패턴, 읽기 모델 분리
+- [CQRS](CQRS.html) — 자주 결합되는 짝 패턴, 읽기 모델 분리
 - [REST-Architecture.md](REST-Architecture.md) — 또 다른 아키텍처 스타일
 - [MSA/MSA란.md](MSA/MSA란.md) — 분산 환경 적용 맥락
 - [../../Messaging-System/메시지-브로커.md](../../Messaging-System/메시지-브로커.md) — 이벤트 전파/구독 수단
