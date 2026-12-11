@@ -1,0 +1,618 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RSA — 소인수분해의 어려움으로 만든 공개키 암호</title>
+<style>
+  :root {
+    --bg: #fafaf7;
+    --card: #ffffff;
+    --text: #1f2328;
+    --muted: #59636e;
+    --line: #d8dee4;
+    --accent: #0969da;
+    --accent-soft: #ddf4ff;
+    --purple: #8250df;
+    --purple-soft: #f3ebff;
+    --ok: #1a7f37;
+    --ok-soft: #dafbe1;
+    --warn: #cf222e;
+    --warn-soft: #ffebe9;
+    --amber: #9a6700;
+    --amber-soft: #fff8c5;
+    --code-bg: #f6f8fa;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif;
+    line-height: 1.75;
+    font-size: 16px;
+  }
+  main { max-width: 860px; margin: 0 auto; padding: 48px 24px 96px; }
+  h1 { font-size: 2rem; margin: 0 0 8px; line-height: 1.3; }
+  h2 { font-size: 1.4rem; margin: 56px 0 16px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 1.12rem; margin: 32px 0 12px; }
+  p { margin: 12px 0; }
+  a { color: var(--accent); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  .meta { color: var(--muted); font-size: 0.92rem; margin-bottom: 24px; }
+  .toc { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 14px 22px; margin: 0 0 24px; font-size: 0.95rem; }
+  .toc ol { margin: 6px 0; padding-left: 20px; }
+  .toc ol ol { margin: 2px 0; }
+  .toc li { margin: 2px 0; }
+  .lead { background: var(--card); border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 10px; padding: 18px 22px; margin: 20px 0; }
+  .analogy { background: var(--accent-soft); border-radius: 10px; padding: 14px 18px; margin: 16px 0; color: #0a3069; }
+  .analogy::before { content: "비유"; display: inline-block; font-weight: 700; background: var(--accent); color: #fff; border-radius: 4px; padding: 0 8px; margin-right: 10px; font-size: 0.85rem; }
+  .warn-box { background: var(--warn-soft); border-radius: 10px; padding: 14px 18px; margin: 16px 0; }
+  .note-box { background: var(--amber-soft); border-radius: 10px; padding: 14px 18px; margin: 16px 0; }
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; background: var(--card); border-radius: 10px; overflow: hidden; font-size: 0.93rem; }
+  th, td { padding: 9px 13px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+  th { background: #f0f3f6; font-weight: 650; }
+  tr:last-child td { border-bottom: none; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  code { font-family: "SF Mono", Menlo, Consolas, monospace; font-size: 0.9em; background: var(--code-bg); padding: 2px 6px; border-radius: 4px; }
+  pre { background: #151b23; color: #e6edf3; padding: 18px 20px; border-radius: 10px; overflow-x: auto; font-size: 0.88rem; line-height: 1.6; margin: 16px 0; }
+  pre code { background: none; padding: 0; color: inherit; }
+  .tag { display: inline-block; border-radius: 999px; padding: 1px 10px; font-size: 0.82rem; font-weight: 600; white-space: nowrap; }
+  .tag.ok { background: var(--ok-soft); color: var(--ok); }
+  .tag.no { background: var(--warn-soft); color: var(--warn); }
+  .tag.mid { background: var(--amber-soft); color: var(--amber); }
+  sup { font-size: 0.75em; line-height: 0; }
+
+  .timeline { list-style: none; margin: 16px 0; padding: 0 0 0 18px; border-left: 3px solid var(--line); }
+  .timeline li { position: relative; margin: 0 0 14px; padding-left: 14px; }
+  .timeline li::before { content: ""; position: absolute; left: -26px; top: 9px; width: 11px; height: 11px; border-radius: 50%; background: var(--accent); border: 2px solid var(--bg); }
+  .timeline li.bad::before { background: var(--warn); }
+  .timeline .yr { font-weight: 700; color: var(--accent); margin-right: 8px; white-space: nowrap; }
+  .timeline li.bad .yr { color: var(--warn); }
+
+  .fig { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px 14px 12px; margin: 20px 0; }
+  .fig .caption { color: var(--muted); font-size: 0.88rem; margin: 0 0 6px 6px; }
+  svg.dia { width: 100%; height: auto; display: block; }
+  svg.dia text { font-family: inherit; }
+  svg.dia .box { fill: #f6f8fa; stroke: #afb8c1; stroke-width: 1.5; }
+  svg.dia .box.pub { fill: var(--accent-soft); stroke: var(--accent); }
+  svg.dia .box.sec { fill: var(--purple-soft); stroke: var(--purple); }
+  svg.dia .box.out { fill: var(--ok-soft); stroke: var(--ok); }
+  svg.dia .t { font-size: 14px; text-anchor: middle; fill: var(--text); }
+  svg.dia .ts { font-size: 12px; text-anchor: middle; fill: var(--muted); }
+  svg.dia .rowname { font-size: 14px; font-weight: 700; fill: var(--text); }
+  svg.dia .edge { stroke: #8c959f; stroke-width: 2; fill: none; }
+  svg.dia .arrowhead { fill: #8c959f; }
+
+  /* 단계 버튼 */
+  .stepper { display: flex; gap: 6px; flex-wrap: wrap; margin: 8px 0 10px; }
+  .stepper button, .calc button { font: inherit; font-size: 0.86rem; padding: 5px 12px; border-radius: 8px; border: 1px solid var(--line); background: #fff; cursor: pointer; }
+  .stepper button.on { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .step-out { background: var(--code-bg); border-radius: 8px; padding: 14px 18px; min-height: 8.5em; font-size: 0.95rem; }
+  .step-out .big { font-family: "SF Mono", Menlo, Consolas, monospace; font-size: 1.02rem; display: block; margin: 8px 0; }
+  .step-out .pubv { color: var(--accent); font-weight: 700; }
+  .step-out .secv { color: var(--purple); font-weight: 700; }
+
+  .calc { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin: 6px 0 10px; }
+  .calc input { font: inherit; width: 8em; padding: 5px 10px; border: 1px solid var(--line); border-radius: 8px; }
+  .calc-out { background: var(--code-bg); border-radius: 8px; padding: 12px 16px; font-family: "SF Mono", Menlo, Consolas, monospace; font-size: 0.9rem; line-height: 1.9; }
+
+  .sources { font-size: 0.9rem; color: var(--muted); margin-top: 40px; padding-top: 16px; border-top: 1px solid var(--line); }
+  .sources ul { margin: 6px 0; padding-left: 20px; }
+  .related li { margin: 6px 0; }
+</style>
+</head>
+<body>
+<main>
+
+<h1>RSA — 소인수분해의 어려움으로 만든 공개키 암호</h1>
+<div class="meta">최종 업데이트: 2026-12-05 | RFC 8017(PKCS #1 v2.2), RFC 9846(TLS 1.3), NIST SP 800-57 Part 1 Rev.5, NIST IR 8547(2026-10) 기준</div>
+
+<nav class="toc" aria-label="목차">
+  <strong>목차</strong>
+  <ol>
+    <li><a href="#concept">개념</a></li>
+    <li><a href="#history">배경/역사</a></li>
+    <li><a href="#structure">핵심 구조 / 동작 원리</a>
+      <ol>
+        <li><a href="#idea">① 핵심 아이디어: 한쪽으로만 쉬운 계산</a></li>
+        <li><a href="#keygen">② 키 생성과 암호화·복호화 (작은 숫자로 따라가기)</a></li>
+        <li><a href="#direction">③ 암호화와 서명은 방향이 반대다</a></li>
+        <li><a href="#padding">④ 패딩 없이는 쓸 수 없다</a></li>
+        <li><a href="#usage">⑤ 실제로는 어디에 쓰이나</a></li>
+        <li><a href="#perf">⑥ 속도: 공개키 연산은 가볍고 개인키 연산은 무겁다</a></li>
+        <li><a href="#attack">⑦ 공격과 방어</a></li>
+        <li><a href="#cli">⑧ 직접 해 보기</a></li>
+      </ol>
+    </li>
+    <li><a href="#compare">비교 / 선택 기준</a>
+      <ol>
+        <li><a href="#size">키 길이와 보안 강도</a></li>
+        <li><a href="#vs">RSA, ECC, PQC 비교</a></li>
+        <li><a href="#future">앞으로 RSA는 어떻게 되나</a></li>
+      </ol>
+    </li>
+    <li><a href="#related">관련 문서</a></li>
+  </ol>
+</nav>
+
+<h2 id="concept">개념</h2>
+
+<div class="lead">
+<strong>RSA</strong>는 <strong>열쇠가 두 개(한 쌍)</strong>인 암호다. 한 개(<strong>공개키</strong>)는 누구에게 알려져도 되고, 나머지 한 개(<strong>개인키</strong>)는 주인만 가진다.
+이 한 쌍으로 <strong>비밀 통신(암호화)</strong>과 <strong>전자서명</strong> 두 가지를 할 수 있다. 안전성은 "두 큰 소수를 곱하기는 쉽지만, 곱한 값에서 원래 소수를 찾기는 매우 어렵다"는 <strong>소인수분해의 어려움</strong>에 기댄다.
+</div>
+
+<div class="analogy">
+<strong>우체통</strong>이다. 길거리에 열린 우체통(공개키)에는 누구나 편지를 넣을 수 있지만, 꺼내려면 주인만 가진 열쇠(개인키)가 필요하다. 서명은 반대로, 주인만 찍을 수 있는 <strong>인장</strong>(개인키)과, 누구나 찍힌 도장이 진짜인지 대조할 수 있는 <strong>인영 견본</strong>(공개키)이다.
+</div>
+
+<p>공개키는 "잠그는 키"로만 쓰이는 것이 아니다. <strong>무엇을 하느냐에 따라 두 키의 역할이 서로 바뀐다.</strong></p>
+
+<table>
+  <thead>
+    <tr><th>목적</th><th>공개키로 하는 일</th><th>개인키로 하는 일</th><th>누가 하나</th></tr>
+  </thead>
+  <tbody>
+    <tr><td><strong>비밀 통신</strong> (암호화)</td><td>메시지를 <strong>잠근다</strong></td><td>잠긴 메시지를 <strong>연다</strong></td><td>잠그는 쪽은 누구나, 여는 쪽은 주인만</td></tr>
+    <tr><td><strong>전자서명</strong></td><td>서명이 진짜인지 <strong>확인한다</strong></td><td>서명을 <strong>만든다</strong></td><td>만드는 쪽은 주인만, 확인하는 쪽은 누구나</td></tr>
+  </tbody>
+</table>
+
+<h3 style="margin-top:20px">전자서명이란</h3>
+
+<p><strong>종이 계약서의 서명·도장을 인터넷으로 옮긴 것</strong>이다. 인터넷에서는 받은 문서가 정말 그 사람이 보낸 것인지, 중간에 누가 고쳤는지 알 수 없다. 전자서명은 이 두 가지를 증명한다. (1) <strong>누가 만들었는지</strong>(본인 확인), (2) <strong>바뀌지 않았는지</strong>(위변조 확인).</p>
+
+<table>
+  <thead>
+    <tr><th>단계</th><th>누가</th><th>무엇을 하나</th></tr>
+  </thead>
+  <tbody>
+    <tr><td>① 지문 만들기</td><td>서명하는 사람(영희)</td><td>문서 전체를 <a href="SHA-256.md">해시</a>로 줄여 한 줄짜리 <strong>지문</strong>을 만든다. 문서가 한 글자만 바뀌어도 지문이 완전히 달라진다</td></tr>
+    <tr><td>② 서명하기</td><td>영희</td><td>이 지문을 <strong>자기 개인키로 변환</strong>한다. 결과가 <strong>서명값</strong>이다. 개인키는 영희만 가지므로 영희만 만들 수 있다</td></tr>
+    <tr><td>③ 보내기</td><td>영희</td><td>문서와 서명값을 함께 보낸다</td></tr>
+    <tr><td>④ 확인하기</td><td>받는 사람(누구나)</td><td>받은 문서로 지문을 <strong>다시 만들고</strong>, 서명값을 <strong>영희의 공개키로 풀어</strong> 지문을 꺼내 둘을 비교한다. <strong>같으면</strong> 영희가 만든 문서이고 바뀐 곳이 없다. <strong>다르면</strong> 고쳐졌거나 다른 사람이 만든 서명이다</td></tr>
+  </tbody>
+</table>
+
+<div class="warn-box">
+<strong>전자서명은 문서를 숨기지 않는다.</strong> 내용은 누구나 읽을 수 있고, 서명은 "누가 썼고 바뀌지 않았다"만 보장한다. 내용을 숨기는 일은 암호화의 몫이다. 또 손글씨 서명 이미지를 붙이는 것이 아니라 <strong>수학으로 검증되는 값</strong>이다. HTTPS 인증서(인증기관이 "이 사이트의 공개키는 진짜"라고 서명), JWT(서버가 토큰에 서명), 소프트웨어 배포(내려받은 프로그램이 만든 곳에서 나온 그대로인지 확인)가 모두 이 원리다.
+</div>
+
+<ul>
+  <li><strong>왜 필요한가</strong>: 대칭키(AES)는 빠르지만 "그 키를 상대에게 어떻게 안전하게 전달하나"가 문제다. 공개키 암호는 <strong>만난 적 없는 상대와도</strong> 비밀 없이 시작할 수 있게 해 준다. 공개키는 숨길 필요가 없기 때문이다.</li>
+  <li><strong>직접 대용량을 암호화하지 않는다</strong>: 한 번에 암호화할 수 있는 길이가 키 길이보다 짧다. 실제로는 짧은 대칭키만 RSA로 감싸는 <strong>하이브리드</strong> 방식이다.</li>
+  <li><strong>용도마다 키 쌍을 따로 쓴다</strong>: 암호화와 서명을 한 키 쌍으로 둘 다 할 수는 있지만, NIST SP 800-57은 "일반적으로 키 하나는 한 가지 목적에만 써야 한다"고 규정한다. 같은 키를 두 목적에 쓰면 보안이 약해질 수 있기 때문이다.</li>
+  <li><strong>수명</strong>: 양자컴퓨터의 Shor 알고리즘에 깨진다. NIST는 RSA를 <strong>2030년 이후 사용 지양, 2035년 이후 사용 불가</strong>로 정했다(<a href="#future">아래</a>).</li>
+</ul>
+
+<h2 id="history">배경/역사</h2>
+
+<p>RSA는 "비밀을 미리 나누지 않고도 안전하게 통신하는" 문제를 푼 <strong>최초의 실용적인 공개키 암호 중 하나</strong>다. 1976년에 Diffie와 Hellman이 비대칭 암호의 <em>개념</em>을 제시했지만, 개념을 실제로 구현할 일방향 함수는 내놓지 못했다. 그 자리를 채운 것이 RSA다.</p>
+
+<ul class="timeline">
+  <li><span class="yr">1973</span><strong>Clifford Cocks (GCHQ)</strong> — 영국 정보기관의 수학자가 RSA와 동등한 방식을 내부 문서로 먼저 기술했다. 기밀이라 알려지지 않다가 <strong>1997년에 기밀 해제</strong>됐다.</li>
+  <li><span class="yr">1976</span><strong>Diffie–Hellman</strong> — 비대칭 암호의 개념 발표. 구체적인 일방향 함수는 없었다.</li>
+  <li><span class="yr">1977~78</span><strong>Rivest·Shamir·Adleman</strong> — MIT의 세 연구자가 1977년 기술 보고서로 공개하고, 1978년 <em>Communications of the ACM</em>에 "A Method for Obtaining Digital Signatures and Public-Key Cryptosystems"로 발표했다. 이름은 세 사람의 머리글자다.</li>
+  <li><span class="yr">1983</span><strong>특허</strong> — MIT가 미국 특허 4,405,829를 받았다(1983-09-20). 한동안 사용에 허가가 필요했다. RSA Security가 <strong>2000-09-06</strong>에 알고리즘을 퍼블릭 도메인으로 풀었다.</li>
+  <li class="bad"><span class="yr">1994</span><strong>Shor 알고리즘</strong> — 양자컴퓨터로 소인수분해를 다항 시간에 푸는 방법. RSA의 근본적인 약점이 이때 확정됐다.</li>
+  <li class="bad"><span class="yr">1995·1998</span><strong>구현 공격의 시작</strong> — 1995년 Kocher의 타이밍 공격, 1998년 Bleichenbacher의 PKCS#1 v1.5 선택 암호문 공격. 수학이 아니라 <strong>구현과 패딩</strong>이 약점이 될 수 있음이 드러났다.</li>
+  <li><span class="yr">1999</span><strong>RSA-512 분해</strong> — 수백 대 컴퓨터로 약 7개월. 짧은 키가 현실에서 깨진 첫 사례들 중 하나.</li>
+  <li class="bad"><span class="yr">2017</span><strong>ROCA</strong> — Infineon의 RSALib가 만든 키가 약하다는 것이 발견됐다. 스마트카드·TPM 등 많은 기기가 영향을 받았다.</li>
+  <li><span class="yr">2020</span><strong>RSA-250 분해</strong> — 829비트(십진수 250자리) 합성수를 약 2,700 CPU-년으로 분해했다. 공개적으로 알려진 최대 기록이다.</li>
+  <li><span class="yr">2024~2026</span><strong>PQC 전환</strong> — NIST가 PQC 표준을 확정하고(2024-08), IR 8547 최종본(2026-10)으로 RSA의 폐기 일정을 정했다.</li>
+</ul>
+
+<h2 id="structure">핵심 구조 / 동작 원리</h2>
+
+<h3 id="idea">① 핵심 아이디어: 한쪽으로만 쉬운 계산</h3>
+
+<p>결론부터 말하면 <strong>RSA는 "곱하기는 쉽고 되돌리기는 어려운" 비대칭을 이용한다.</strong> 그런데 이 어려움에는 <strong>비밀 통로(trapdoor)</strong>가 하나 있다. 비밀(소수 p, q)을 아는 사람만 되돌릴 수 있다.</p>
+
+<table>
+  <thead>
+    <tr><th>계산</th><th>방향</th><th>난이도</th></tr>
+  </thead>
+  <tbody>
+    <tr><td>p × q = n</td><td>곱하기</td><td><span class="tag ok">쉬움</span> 1024비트 소수 두 개의 곱도 순식간</td></tr>
+    <tr><td>n → p, q</td><td>소인수분해</td><td><span class="tag no">매우 어려움</span> 2048비트 n에 대해 알려진 고전 알고리즘으로는 현실적으로 불가능</td></tr>
+    <tr><td>m<sup>e</sup> mod n</td><td>공개키로 계산</td><td><span class="tag ok">쉬움</span></td></tr>
+    <tr><td>c → m (d를 모를 때)</td><td>되돌리기</td><td><span class="tag no">어려움</span> (RSA 문제)</td></tr>
+    <tr><td>c<sup>d</sup> mod n</td><td>개인키(d)를 알 때</td><td><span class="tag ok">쉬움</span></td></tr>
+  </tbody>
+</table>
+
+<p><strong>즉시 풀이</strong>: <code>mod n</code>은 "n으로 나눈 나머지"다. 시계처럼 n에서 한 바퀴 돌아 처음으로 돌아오는 계산이라, 결과만 보고는 몇 바퀴를 돌았는지 알 수 없다. 이것이 거꾸로 되돌리기 어려운 이유다. 한 가지 짚어 둘 점은 "RSA 문제(c에서 m을 구하는 문제)가 소인수분해만큼 어렵다"는 것이 <strong>수학적으로 증명되지는 않았다</strong>는 점이다. 다만 지금까지 소인수분해 말고 더 쉬운 길은 발견되지 않았다.</p>
+
+<h3 id="keygen">② 키 생성과 암호화·복호화 (작은 숫자로 따라가기)</h3>
+
+<p>실제 키는 2048비트 이상이라 눈으로 따라갈 수 없다. 대신 <strong>교과서에 흔히 나오는 작은 숫자</strong>(p=61, q=53)로 전 과정을 따라가 본다. 아래 단계 버튼을 눌러 보자.</p>
+
+<div class="fig">
+  <p class="caption">▶ 단계 버튼을 눌러 보세요 (<span style="color:var(--accent);font-weight:700">파란색</span>=공개, <span style="color:var(--purple);font-weight:700">보라색</span>=비밀)</p>
+  <div class="stepper" id="rsa-stepper">
+    <button type="button" data-i="0" class="on">1. 소수 고르기</button>
+    <button type="button" data-i="1">2. n 계산</button>
+    <button type="button" data-i="2">3. e 고르기</button>
+    <button type="button" data-i="3">4. d 계산</button>
+    <button type="button" data-i="4">5. 키 정리</button>
+    <button type="button" data-i="5">6. 암호화</button>
+    <button type="button" data-i="6">7. 복호화</button>
+    <button type="button" data-i="7">8. 서명·검증</button>
+  </div>
+  <div class="step-out" id="rsa-out"></div>
+</div>
+
+<table>
+  <thead>
+    <tr><th>단계</th><th>하는 일</th><th>공개 여부</th></tr>
+  </thead>
+  <tbody>
+    <tr><td>키 생성 ①</td><td>큰 소수 <strong>p, q</strong>를 무작위로 고른다</td><td><span class="tag no">비밀</span> (생성 후 폐기하거나 CRT용으로만 보관)</td></tr>
+    <tr><td>키 생성 ②</td><td><strong>n = p × q</strong>, <strong>λ(n) = lcm(p−1, q−1)</strong> 계산</td><td>n은 공개, λ(n)은 비밀</td></tr>
+    <tr><td>키 생성 ③</td><td>λ(n)과 서로소인 <strong>e</strong>를 고른다 (실무는 대부분 <strong>65537</strong>)</td><td>공개</td></tr>
+    <tr><td>키 생성 ④</td><td><strong>d ≡ e<sup>−1</sup> (mod λ(n))</strong> — e와 곱해서 1이 되는 값</td><td><span class="tag no">비밀</span> (개인키의 핵심)</td></tr>
+    <tr><td>암호화</td><td><strong>c = m<sup>e</sup> mod n</strong></td><td>누구나 가능</td></tr>
+    <tr><td>복호화</td><td><strong>m = c<sup>d</sup> mod n</strong></td><td>d 소유자만 가능</td></tr>
+  </tbody>
+</table>
+
+<p><strong>왜 복호화가 되나</strong>: e와 d를 서로 곱하면 λ(n)의 배수에 1을 더한 값이 되도록 골랐기 때문에, n으로 나눈 나머지 세계에서 <code>(m<sup>e</sup>)<sup>d</sup> = m</code>으로 정확히 돌아온다. 이는 오일러·카마이클의 정리에서 나온다. 증명은 RFC 8017과 위키 문서를 참고한다.</p>
+
+<p><strong>직접 계산해 보기</strong>: 위 예제 키(n=3233, e=17, d=413)로 0~3232 사이 숫자를 암호화하고 복호화해 본다.</p>
+
+<div class="fig">
+  <div class="calc">
+    <label for="calc-m">평문 m (0~3232)</label>
+    <input id="calc-m" type="number" min="0" max="3232" value="65">
+    <button type="button" id="calc-go">계산</button>
+  </div>
+  <div class="calc-out" id="calc-out"></div>
+</div>
+
+<div class="note-box">
+d는 구하는 방식에 따라 값이 둘 이상 나올 수 있다. 위 예제는 <code>λ(n)=780</code>으로 <code>d=413</code>을 쓰고, 고전 교재처럼 <code>φ(n)=3120</code>으로 구하면 <code>d=2753</code>이다. 둘 다 같은 결과(<code>c=2790</code>)를 복호화한다.
+</div>
+
+<h3 id="direction">③ 암호화와 서명은 방향이 반대다</h3>
+
+<p>같은 수식을 쓰지만 <strong>누가 어떤 키를 쓰느냐</strong>가 반대다. 이를 "개인키로 암호화한다"고 부르는 경우가 있는데 틀린 표현이다. 서명은 <strong>메시지의 해시값에 개인키 연산을 적용</strong>하는 것이다.</p>
+
+<div class="fig">
+  <svg class="dia" viewBox="0 0 900 270" role="img" aria-label="RSA 암호화는 누구나 공개키로 잠그고 소유자가 개인키로 연다. 서명은 소유자가 개인키로 서명하고 누구나 공개키로 검증한다.">
+    <defs>
+      <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+        <path d="M0,0 L10,5 L0,10 z" class="arrowhead"/>
+      </marker>
+    </defs>
+
+    <text class="rowname" x="10" y="26">암호화 (기밀성)</text>
+    <rect class="box" x="10" y="40" width="150" height="70" rx="10"/>
+    <text class="t" x="85" y="68">보내는 사람</text><text class="ts" x="85" y="90">(누구나)</text>
+    <rect class="box pub" x="230" y="40" width="190" height="70" rx="10"/>
+    <text class="t" x="325" y="68">공개키로 암호화</text><text class="ts" x="325" y="90">c = m<tspan baseline-shift="super" font-size="10">e</tspan> mod n</text>
+    <rect class="box sec" x="490" y="40" width="190" height="70" rx="10"/>
+    <text class="t" x="585" y="68">개인키로 복호화</text><text class="ts" x="585" y="90">m = c<tspan baseline-shift="super" font-size="10">d</tspan> mod n</text>
+    <rect class="box out" x="750" y="40" width="140" height="70" rx="10"/>
+    <text class="t" x="820" y="68">받는 사람</text><text class="ts" x="820" y="90">(키 소유자만 읽음)</text>
+    <path class="edge" d="M160,75 L230,75" marker-end="url(#ah)"/>
+    <path class="edge" d="M420,75 L490,75" marker-end="url(#ah)"/>
+    <path class="edge" d="M680,75 L750,75" marker-end="url(#ah)"/>
+
+    <text class="rowname" x="10" y="166">서명 (인증·무결성)</text>
+    <rect class="box" x="10" y="180" width="150" height="70" rx="10"/>
+    <text class="t" x="85" y="208">서명자</text><text class="ts" x="85" y="230">(키 소유자)</text>
+    <rect class="box sec" x="230" y="180" width="190" height="70" rx="10"/>
+    <text class="t" x="325" y="208">개인키로 서명</text><text class="ts" x="325" y="230">s = h<tspan baseline-shift="super" font-size="10">d</tspan> mod n</text>
+    <rect class="box pub" x="490" y="180" width="190" height="70" rx="10"/>
+    <text class="t" x="585" y="208">공개키로 검증</text><text class="ts" x="585" y="230">s<tspan baseline-shift="super" font-size="10">e</tspan> mod n = h ?</text>
+    <rect class="box out" x="750" y="180" width="140" height="70" rx="10"/>
+    <text class="t" x="820" y="208">검증자</text><text class="ts" x="820" y="230">(누구나)</text>
+    <path class="edge" d="M160,215 L230,215" marker-end="url(#ah)"/>
+    <path class="edge" d="M420,215 L490,215" marker-end="url(#ah)"/>
+    <path class="edge" d="M680,215 L750,215" marker-end="url(#ah)"/>
+  </svg>
+</div>
+
+<table>
+  <thead>
+    <tr><th></th><th>암호화</th><th>서명</th></tr>
+  </thead>
+  <tbody>
+    <tr><td>목적</td><td>기밀성 (다른 사람이 못 읽게)</td><td>인증·무결성·부인방지 (누가, 변조 없이)</td></tr>
+    <tr><td>공개키를 쓰는 쪽</td><td>보내는 사람</td><td>검증하는 사람</td></tr>
+    <tr><td>개인키를 쓰는 쪽</td><td>받는 사람</td><td>서명하는 사람</td></tr>
+    <tr><td>입력</td><td>짧은 평문(대개 대칭키)</td><td><strong>메시지의 해시</strong> (<a href="SHA-256.md">SHA-256</a> 등) — 긴 메시지도 서명 가능</td></tr>
+    <tr><td>표준 패딩</td><td>OAEP</td><td>PSS</td></tr>
+  </tbody>
+</table>
+
+<p>이 때문에 "RSA 키 하나로 암호화도 하고 서명도 한다"는 식으로 섞어 쓰지 않는다. 암호화용 키 쌍과 서명용 키 쌍을 <strong>따로 만들고</strong>, 각 키에 용도를 정해 둔다(NIST SP 800-57 §5.2). X.509 인증서에도 키 사용 목적을 적는 칸(Key Usage)이 있다.</p>
+
+<h3 id="padding">④ 패딩 없이는 쓸 수 없다</h3>
+
+<p>위에서 본 수식 그대로 쓰는 것을 <strong>교과서 RSA(textbook RSA)</strong>라고 부른다. 결론부터 말하면 <strong>교과서 RSA는 실제로 쓰면 안 된다.</strong> 안전하게 쓰려면 메시지를 <strong>패딩(padding)</strong>으로 감싸야 한다.</p>
+
+<table>
+  <thead>
+    <tr><th>교과서 RSA의 약점</th><th>무슨 일이 생기나</th></tr>
+  </thead>
+  <tbody>
+    <tr><td><strong>결정적(deterministic)</strong></td><td>같은 평문은 항상 같은 암호문이다. 공격자가 "예/아니오" 같은 후보 평문을 직접 암호화해 대조하면 내용을 알아낸다</td></tr>
+    <tr><td><strong>곱셈 성질</strong></td><td><code>E(a) × E(b) = E(a × b)</code>. 암호문을 조작해 평문을 의도한 대로 바꿀 수 있다 (선택 암호문 공격)</td></tr>
+    <tr><td><strong>작은 e, 짧은 메시지</strong></td><td>m<sup>e</sup>이 n보다 작으면 mod가 작동하지 않아 정수 e제곱근만 구하면 평문이 나온다</td></tr>
+  </tbody>
+</table>
+
+<p><strong>곱셈 성질 직접 확인</strong>(위 예제 키): <code>E(2) = 2<sup>17</sup> mod 3233 = 1752</code>, <code>E(3) = 1211</code>이다. 둘을 곱해 mod하면 <code>1752 × 1211 mod 3233 = 824</code>이고, <code>E(6) = 6<sup>17</sup> mod 3233</code>도 <strong>824</strong>다. 즉 공격자가 평문을 몰라도 두 암호문을 곱해 "평문의 곱"에 해당하는 암호문을 만들 수 있다.</p>
+
+<table>
+  <thead>
+    <tr><th>용도</th><th>스킴</th><th>상태</th><th>핵심</th></tr>
+  </thead>
+  <tbody>
+    <tr><td rowspan="2">암호화</td><td><strong>RSAES-OAEP</strong></td><td><span class="tag ok">신규 적용에 권장</span></td><td>매번 무작위 값을 섞어 같은 평문도 다른 암호문이 된다. 구조 검사를 통과해야만 복호화된다</td></tr>
+    <tr><td>RSAES-PKCS1-v1_5</td><td><span class="tag no">호환성용</span></td><td>Bleichenbacher(1998) 공격에 노출. 오류 메시지·처리 시간이 다르게 보이면 평문이 새어 나간다</td></tr>
+    <tr><td rowspan="2">서명</td><td><strong>RSASSA-PSS</strong></td><td><span class="tag ok">신규 적용에 권장</span></td><td>서명마다 무작위 솔트를 섞는다. 안전성에 대한 증명이 있다</td></tr>
+    <tr><td>RSASSA-PKCS1-v1_5</td><td><span class="tag mid">기존 호환</span></td><td>결정적인 서명. 널리 쓰이지만 새로 설계하면 PSS를 쓴다</td></tr>
+  </tbody>
+</table>
+
+<p>RFC 8017(PKCS #1 v2.2)은 "RSAES-OAEP는 신규 애플리케이션에서 지원이 <strong>필수(REQUIRED)</strong>", "RSASSA-PSS는 신규 애플리케이션에서 <strong>필수</strong>"라고 규정한다. 한 키 쌍을 PSS/OAEP와 v1.5에 동시에 쓰는 것은 권장하지 않는다.</p>
+
+<div class="warn-box">
+<strong>길이 제한도 있다</strong>: RSA는 키 길이보다 긴 데이터를 한 번에 암호화하지 못한다. OAEP를 쓰면 평문 최대 길이는 <code>k − 2·hLen − 2</code>바이트다(k는 모듈러스 바이트 수, hLen은 해시 출력 바이트 수). 2048비트 키(k=256)와 SHA-256(hLen=32)이면 <strong>최대 190바이트</strong>다. 그래서 파일이나 메시지를 RSA로 직접 암호화하지 않고 <strong>랜덤 대칭키만</strong> 감싼다.
+</div>
+
+<h3 id="usage">⑤ 실제로는 어디에 쓰이나</h3>
+
+<p>RSA는 느리고 길이 제한이 있어서 <strong>"짧은 비밀을 감싸거나, 해시에 서명하는"</strong> 두 용도로만 쓴다.</p>
+
+<table>
+  <thead>
+    <tr><th>사용처</th><th>RSA의 역할</th><th>세부</th></tr>
+  </thead>
+  <tbody>
+    <tr><td><a href="../네트워크/보안/TLS/TLS.md">TLS</a> 1.2</td><td>키 교환(정적 RSA) + 인증서 서명</td><td>클라이언트가 만든 premaster secret을 서버 공개키로 감싸 보낸다. <strong>전방향 안전성이 없다</strong>(서버 개인키가 나중에 유출되면 과거 통신 전부 복호화)</td></tr>
+    <tr><td>TLS 1.3</td><td><strong>서명 전용</strong></td><td>"정적 RSA와 DH 암호 스위트는 제거됐다"(RFC 9846 §1.3). 키 교환은 (EC)DHE만 쓰고, RSA는 인증서 서명으로만 남았다. 핸드셰이크 서명에는 <strong>RSA-PSS</strong>를 쓰고 PKCS#1 v1.5는 핸드셰이크 서명에 쓰지 않는다</td></tr>
+    <tr><td>X.509 인증서</td><td>CA의 서명, 서버 공개키</td><td>인증서 체인에서 서명 검증에 쓰인다 (<a href="../네트워크/보안/TLS/TLS.md">TLS</a>의 신뢰 체인)</td></tr>
+    <tr><td><a href="../네트워크/SSH-Key.md">SSH</a></td><td>사용자·호스트 인증 서명</td><td><code>ssh-rsa</code>/<code>rsa-sha2-*</code> 키. 요즘은 Ed25519를 권장</td></tr>
+    <tr><td><a href="../../Spring/스프링-시큐리티/JWT-개념.md">JWT</a></td><td>서명 (RS256, PS256)</td><td>발급자만 개인키로 서명하고, 여러 서비스가 공개키로 검증하는 구조에 적합</td></tr>
+    <tr><td>코드 서명, 이메일(S/MIME), PGP</td><td>서명 / 키 감싸기</td><td>배포물의 출처 증명</td></tr>
+  </tbody>
+</table>
+
+<h3 id="perf">⑥ 속도: 공개키 연산은 가볍고 개인키 연산은 무겁다</h3>
+
+<p>RSA의 연산은 <strong>거듭제곱 후 나머지</strong>(modular exponentiation)다. 지수 크기가 속도를 좌우한다.</p>
+
+<ul>
+  <li><strong>공개키 연산(암호화·서명 검증)</strong>은 <code>e</code>가 작다(보통 65537 = 2<sup>16</sup>+1, 이진수로 1이 두 개뿐). 곱셈 횟수가 적어 <strong>빠르다</strong>.</li>
+  <li><strong>개인키 연산(복호화·서명 생성)</strong>은 <code>d</code>가 n만큼 크다. 곱셈이 훨씬 많아 <strong>무겁다</strong>. 서버가 RSA 서명을 많이 만드는 구조라면 이 비용을 감안해야 한다.</li>
+  <li><strong>CRT(중국인의 나머지 정리) 최적화</strong>: 개인키를 (p, q, dP, dQ, qInv)로 보관하면 n 크기의 거듭제곱 하나 대신 <strong>절반 크기 거듭제곱 두 개</strong>로 계산한다. RFC 8017도 이 표현을 정의한다. 위 예제에서는 <code>dP=413 mod 60=53</code>, <code>dQ=413 mod 52=49</code>, <code>qInv=38</code>이고 이 값으로도 <code>m=65</code>가 나온다.</li>
+  <li><strong>키 생성은 느리다</strong>: 큰 소수를 무작위로 찾아 소수 판정을 반복하기 때문이다.</li>
+</ul>
+
+<div class="note-box">
+<strong>속도 수치는 이 문서에서 다루지 않는다.</strong> 환경마다 크게 달라서, 정확한 비교가 필요하면 쓰는 라이브러리로 <code>openssl speed rsa2048</code>처럼 직접 측정한다.
+</div>
+
+<h3 id="attack">⑦ 공격과 방어</h3>
+
+<p>RSA의 수학이 깨진 적은 없지만, <strong>구현과 키 생성, 사용 방식</strong>에서 여러 번 뚫렸다. 면접에서 자주 나오는 분류다.</p>
+
+<table>
+  <thead>
+    <tr><th>공격</th><th>원리</th><th>방어</th></tr>
+  </thead>
+  <tbody>
+    <tr><td><strong>소인수분해</strong></td><td>n을 분해해 p, q를 얻는다. 짧은 키(512비트 등)는 이미 현실에서 깨졌다</td><td>키 길이 2048비트 이상 (<a href="#size">아래 표</a>)</td></tr>
+    <tr><td><strong>타이밍 공격</strong> (Kocher 1995, Boneh–Brumley 2003)</td><td>복호화 시간의 미세한 차이에서 개인키를 추정. 2003년 공격은 네트워크 너머의 SSL 서버에도 통했다</td><td>블라인딩(blinding), 상수 시간 구현</td></tr>
+    <tr><td><strong>Bleichenbacher</strong> (1998)</td><td>PKCS#1 v1.5 패딩 검증 결과(오류 응답)를 신탁(oracle)으로 삼아 암호문을 복호화한다. 2014년 변종 "BERserk"가 Mozilla NSS에서 재발했다</td><td>OAEP 사용. v1.5라면 오류를 구분할 수 없게 처리</td></tr>
+    <tr><td><strong>ROCA</strong> (2017)</td><td>Infineon RSALib가 만든 키의 구조가 약해 공개키만으로 개인키를 복원</td><td>취약 라이브러리 키 교체</td></tr>
+    <tr><td><strong>소수 공유</strong></td><td>난수가 부실해 서로 다른 키가 같은 소수를 공유하면 gcd 한 번으로 분해된다. 2012년 연구에서 약 0.2%의 키가 이렇게 분해됐다</td><td>좋은 난수원(CSPRNG)</td></tr>
+    <tr><td><strong>작은 e + 패딩 없음</strong></td><td>Håstad 방송 공격, Coppersmith 공격. 올바른 패딩이 있으면 e=3에서도 알려진 공격은 없다</td><td>패딩 필수, e=65537</td></tr>
+    <tr><td><strong>CRT 오류 주입</strong></td><td>연산 중 오류를 일으켜 잘못된 서명 하나로 개인키를 얻는다</td><td>결과 검증 후 출력</td></tr>
+    <tr><td><strong>양자 공격</strong></td><td>Shor 알고리즘으로 소인수분해를 다항 시간에 해결</td><td>PQC로 교체 (<a href="양자내성암호-PQC.html">양자내성암호</a>)</td></tr>
+  </tbody>
+</table>
+
+<h3 id="cli">⑧ 직접 해 보기</h3>
+
+<p>OpenSSL 3.x 기준이다. 3072비트 키를 만들고, OAEP로 짧은 비밀을 암호화하고, PSS로 서명해 본다(모두 직접 실행해서 확인한 명령이다).</p>
+
+<pre><code># 키 생성 (3072비트) + 공개키 추출
+openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 -out key.pem
+openssl rsa -in key.pem -pubout -out pub.pem
+openssl rsa -in key.pem -noout -text | grep -E 'Private-Key|publicExponent'
+#   Private-Key: (3072 bit, 2 primes)
+#   publicExponent: 65537 (0x10001)</code></pre>
+
+<pre><code># OAEP 암호화/복호화 (결과 384바이트 = 3072비트)
+openssl pkeyutl -encrypt -pubin -inkey pub.pem \
+  -pkeyopt rsa_padding_mode:oaep -pkeyopt rsa_oaep_md:sha256 -in secret.txt -out ct.bin
+openssl pkeyutl -decrypt -inkey key.pem \
+  -pkeyopt rsa_padding_mode:oaep -pkeyopt rsa_oaep_md:sha256 -in ct.bin</code></pre>
+
+<pre><code># PSS 서명/검증 (서명도 384바이트)
+openssl pkeyutl -sign -inkey key.pem -rawin -digest sha256 -in msg.txt -out sig.bin \
+  -pkeyopt rsa_padding_mode:pss -pkeyopt rsa_pss_saltlen:digest
+openssl pkeyutl -verify -pubin -inkey pub.pem -rawin -digest sha256 -in msg.txt -sigfile sig.bin \
+  -pkeyopt rsa_padding_mode:pss -pkeyopt rsa_pss_saltlen:digest
+# Signature Verified Successfully</code></pre>
+
+<pre><code># 교과서 RSA 예제를 파이썬으로 (실무 사용 금지, 이해용)
+n, e, d = 3233, 17, 413
+c = pow(65, e, n)      # 2790
+m = pow(c, d, n)       # 65</code></pre>
+
+<h2 id="compare">비교 / 선택 기준</h2>
+
+<h3 id="size">키 길이와 보안 강도</h3>
+
+<p>RSA는 <strong>키가 길어도 보안 강도가 크게 오르지 않는다.</strong> 소인수분해에 더 효율적인 알고리즘이 있어서, 같은 강도를 얻는 데 필요한 키가 대칭키보다 훨씬 길다. NIST SP 800-57의 비교표는 다음과 같다.</p>
+
+<table>
+  <thead>
+    <tr><th class="num">RSA 모듈러스 길이</th><th class="num">보안 강도(비트)</th><th>견줄 만한 대칭키</th><th>비고</th></tr>
+  </thead>
+  <tbody>
+    <tr><td class="num">2048</td><td class="num">112</td><td>3TDEA급</td><td>현재 최소 권장선</td></tr>
+    <tr><td class="num">3072</td><td class="num">128</td><td>AES-128</td><td>신규 구축 시 많이 쓰는 값</td></tr>
+    <tr><td class="num">7680</td><td class="num">192</td><td>AES-192</td><td></td></tr>
+    <tr><td class="num">15360</td><td class="num">256</td><td>AES-256</td><td>키가 너무 커서 거의 안 쓴다</td></tr>
+  </tbody>
+</table>
+
+<div class="note-box">
+<strong>해시와 키가 따로 놀지 않는다</strong>: SP 800-57은 "SHA-256을 2048비트 RSA 키와 쓰면, SHA-256이 더 높은 강도를 줄 수 있어도 조합은 112비트 이상을 줄 수 없다"고 설명한다. 보안 강도는 가장 약한 고리가 정한다.
+</div>
+
+<p><strong>실무 기준</strong>: 2048비트는 최소선이고, 새로 만드는 시스템은 3072비트를 검토한다. 1024비트 이하는 쓰지 않는다. 키가 길어질수록 개인키 연산 비용이 빠르게 커지므로 무작정 키를 키우는 것은 답이 아니다. 어차피 양자 시대에는 키 길이와 무관하게 깨지므로, 장기 보호가 필요하면 길이가 아니라 <strong>알고리즘 교체</strong>를 고민해야 한다.</p>
+
+<h3 id="vs">RSA, ECC, PQC 비교</h3>
+
+<table>
+  <thead>
+    <tr><th>구분</th><th>RSA</th><th>ECC (ECDSA / Ed25519 / ECDH)</th><th>PQC (ML-KEM / ML-DSA)</th></tr>
+  </thead>
+  <tbody>
+    <tr><td>안전성 근거</td><td>소인수분해</td><td>타원곡선 이산로그</td><td>격자 등</td></tr>
+    <tr><td>양자 내성</td><td><span class="tag no">Shor로 깨짐</span></td><td><span class="tag no">Shor로 깨짐</span></td><td><span class="tag ok">알려진 공격 없음</span></td></tr>
+    <tr><td>공개키 크기 (참고)</td><td>256바이트 (2048비트)</td><td>32바이트 (Ed25519)</td><td>1,184바이트 (ML-KEM-768), 1,312바이트 (ML-DSA-44)</td></tr>
+    <tr><td>서명 크기 (참고)</td><td>256바이트 (2048비트)</td><td>약 64바이트</td><td>2,420바이트 (ML-DSA-44)</td></tr>
+    <tr><td>보안 강도 (NIST)</td><td>2048비트 = 112, 3072비트 = 128</td><td>Ed25519 등 128 수준</td><td>범주 1~5</td></tr>
+    <tr><td>키 교환</td><td>TLS 1.3에서 <strong>제거</strong></td><td>ECDHE가 표준</td><td>ML-KEM (하이브리드)</td></tr>
+    <tr><td>호환성</td><td>매우 높음 (레거시 포함)</td><td>높음</td><td>빠르게 확산 중</td></tr>
+    <tr><td>NIST 일정</td><td colspan="2">2030년 이후 <strong>사용 지양</strong>, 2035년 이후 <strong>사용 불가</strong></td><td>대체 목적지</td></tr>
+  </tbody>
+</table>
+
+<p>정리하면 <strong>같은 보안 강도에서 ECC가 키와 서명이 훨씬 작다</strong>는 점이 RSA 대비 ECC의 장점이고, <strong>레거시 호환성</strong>이 RSA의 장점이다. 자세한 PQC 크기와 전환 흐름은 <a href="양자내성암호-PQC.html">양자내성암호</a> 문서를 본다.</p>
+
+<h3 id="future">앞으로 RSA는 어떻게 되나</h3>
+
+<table>
+  <thead>
+    <tr><th>대상 (NIST IR 8547 최종본, 2026-10)</th><th>2030년 이후</th><th>2035년 이후</th></tr>
+  </thead>
+  <tbody>
+    <tr><td>RSA 서명 (≥112비트 강도)</td><td>Deprecated</td><td>Disallowed</td></tr>
+    <tr><td>RSA 키 설정 (≥112비트 강도)</td><td>Deprecated</td><td>Disallowed</td></tr>
+  </tbody>
+</table>
+
+<p><strong>즉시 풀이</strong>: Deprecated는 "쓸 수는 있지만 위험을 감수하는 것이며 남에게 권하지 않는다", Disallowed는 "NIST 표준 아래서 쓸 수 없다"는 뜻이다. 연방정부의 고가치·고영향 시스템은 이보다 빨라서 <strong>키 설정은 2030-12-31, 서명은 2031-12-31</strong>까지 PQC로 옮겨야 한다.</p>
+
+<p>RSA는 당장 없어지지 않는다. 몇 년간은 인증서 서명 등에서 남아 있겠지만, <strong>새로 만드는 시스템이라면 알고리즘을 설정으로 바꿀 수 있게</strong> 두고(crypto-agility), 장기 보관이 필요한 데이터의 키 교환부터 PQC로 옮기는 것이 순서다. 면접에서 RSA를 물으면 "<em>소인수분해 기반 → 암호화와 서명 → 패딩(OAEP/PSS) 필수 → TLS 1.3에서 키 교환 제거 → Shor로 깨져 PQC 전환</em>" 흐름으로 답하면 된다.</p>
+
+<h2 id="related" class="related">관련 문서</h2>
+<ul class="related">
+  <li><a href="양자내성암호-PQC.html">양자내성암호(PQC)</a> — RSA가 Shor 알고리즘에 깨지는 이유와 대체 알고리즘, 2030/2035 전환 기한</li>
+  <li><a href="../네트워크/보안/TLS/TLS.md">TLS</a> — RSA가 인증서 서명으로 쓰이는 프로토콜의 전체 구조</li>
+  <li><a href="../네트워크/보안/TLS/TLS-Handshake.md">TLS Handshake</a> — 정적 RSA 키 교환이 TLS 1.3에서 사라진 배경(전방향 안전성)</li>
+  <li><a href="../네트워크/SSH-Key.md">SSH Key</a> — RSA와 Ed25519 키 쌍으로 하는 인증</li>
+  <li><a href="../../Spring/스프링-시큐리티/JWT-개념.md">JWT</a> — RS256 서명</li>
+  <li><a href="SHA-256.md">SHA-256</a> — RSA 서명의 입력이 되는 해시</li>
+  <li><a href="HMAC.md">HMAC</a> — 대칭키 기반 인증과의 대비</li>
+  <li><a href="../../Java/암호화/Cipher.md">Cipher</a> — Java의 암호 API</li>
+</ul>
+
+<div class="sources">
+  <strong>출처</strong>
+  <ul>
+    <li><a href="https://en.wikipedia.org/wiki/RSA_cryptosystem">RSA (cryptosystem) — Wikipedia</a> — 역사, 공식, 공격, 분해 기록</li>
+    <li><a href="https://www.rfc-editor.org/rfc/rfc8017">RFC 8017, PKCS #1: RSA Cryptography Specifications Version 2.2 (2016-11)</a></li>
+    <li><a href="https://www.rfc-editor.org/rfc/rfc9846">RFC 9846, The Transport Layer Security (TLS) Protocol Version 1.3 (2026-07, RFC 8446을 대체)</a></li>
+    <li><a href="https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-57pt1r5.pdf">NIST SP 800-57 Part 1 Rev.5 — Table 2 (키 길이별 보안 강도)</a></li>
+    <li><a href="https://csrc.nist.gov/pubs/ir/8547/final">NIST IR 8547, Transition to Post-Quantum Cryptography Standards (최종본, 2026-10)</a></li>
+    <li>R. Rivest, A. Shamir, L. Adleman, "A Method for Obtaining Digital Signatures and Public-Key Cryptosystems", <em>Communications of the ACM</em>, 1978</li>
+  </ul>
+</div>
+
+</main>
+
+<script>
+(function () {
+  /* ---------- 작은 숫자 예제 단계 ---------- */
+  var N = 3233n, E = 17n, D = 413n;
+  function modpow(b, e, m) {
+    var r = 1n; b = b % m;
+    while (e > 0n) { if (e & 1n) r = (r * b) % m; e >>= 1n; b = (b * b) % m; }
+    return r;
+  }
+  var STEPS = [
+    '<strong>1. 소수 두 개를 고른다</strong>' +
+    '<span class="big"><span class="secv">p = 61</span>, <span class="secv">q = 53</span></span>' +
+    '실제로는 각각 1024비트 이상의 무작위 소수다(합치면 2048비트 이상). 이 두 값이 곧 <strong>비밀의 뿌리</strong>다.',
+
+    '<strong>2. n과 λ(n)을 계산한다</strong>' +
+    '<span class="big"><span class="pubv">n = 61 × 53 = 3233</span> (공개)</span>' +
+    '<span class="big"><span class="secv">λ(n) = lcm(60, 52) = 780</span> (비밀)</span>' +
+    'n은 공개해도 된다. 3233에서 61과 53을 찾는 것은 숫자가 작아 쉽지만, 2048비트 n에서는 현실적으로 불가능하다.',
+
+    '<strong>3. 공개 지수 e를 고른다</strong>' +
+    '<span class="big"><span class="pubv">e = 17</span> (gcd(17, 780) = 1)</span>' +
+    'e는 λ(n)과 서로소여야 한다. 실무에서는 대부분 <code>65537</code>(2<sup>16</sup>+1)을 쓴다. 작고 이진수로 1이 두 개뿐이라 공개키 연산이 빠르다.',
+
+    '<strong>4. 개인 지수 d를 계산한다</strong>' +
+    '<span class="big">e × d ≡ 1 (mod 780) → <span class="secv">d = 413</span></span>' +
+    '확인: 17 × 413 = 7021 = 9 × 780 + 1. 이 d는 p, q, 곧 λ(n)을 알아야 구할 수 있다. 공격자는 n만 알아서는 구할 수 없다.',
+
+    '<strong>5. 키를 정리한다</strong>' +
+    '<span class="big"><span class="pubv">공개키 = (n=3233, e=17)</span></span>' +
+    '<span class="big"><span class="secv">개인키 = d=413</span> (p, q는 보관하지 않거나 CRT용으로만)</span>' +
+    '이제 공개키는 누구에게나 뿌려도 된다.',
+
+    '<strong>6. 암호화 (누구나, 공개키로)</strong>' +
+    '<span class="big">m = 65 → c = 65<sup>17</sup> mod 3233 = <span class="pubv">2790</span></span>' +
+    '평문 65가 암호문 2790이 됐다. 교과서 RSA이므로 같은 m은 언제나 같은 c가 된다(그래서 실제로는 OAEP 패딩이 필요하다).',
+
+    '<strong>7. 복호화 (키 소유자만, 개인키로)</strong>' +
+    '<span class="big">m = 2790<sup>413</sup> mod 3233 = <span class="secv">65</span></span>' +
+    '원래 평문이 돌아왔다. d를 모르는 사람은 2790에서 65를 구하기 어렵다.',
+
+    '<strong>8. 서명과 검증 (방향이 반대)</strong>' +
+    '<span class="big">h = 65(해시라고 가정) → <span class="secv">s = 65<sup>413</sup> mod 3233 = 588</span> (개인키로 서명)</span>' +
+    '<span class="big"><span class="pubv">588<sup>17</sup> mod 3233 = 65</span> = h → 검증 성공 (공개키로)</span>' +
+    '서명은 d로 만들고 e로 검증한다. 실제 서명에서는 메시지 전체가 아니라 해시를 입력으로 쓰고 PSS 패딩을 붙인다.'
+  ];
+  var btns = document.querySelectorAll('#rsa-stepper button');
+  var out = document.getElementById('rsa-out');
+  function show(i) {
+    out.innerHTML = STEPS[i];
+    for (var k = 0; k < btns.length; k++) btns[k].classList.toggle('on', k === i);
+  }
+  for (var k = 0; k < btns.length; k++) {
+    btns[k].addEventListener('click', function (e) {
+      show(parseInt(e.currentTarget.getAttribute('data-i'), 10));
+    });
+  }
+  show(0);
+
+  /* ---------- 직접 계산 ---------- */
+  var inp = document.getElementById('calc-m');
+  var res = document.getElementById('calc-out');
+  function calc() {
+    var v = parseInt(inp.value, 10);
+    if (isNaN(v) || v < 0 || v > 3232) {
+      res.textContent = '0 이상 3232 이하의 정수를 입력하세요.';
+      return;
+    }
+    var m = BigInt(v);
+    var c = modpow(m, E, N);
+    var back = modpow(c, D, N);
+    var s = modpow(m, D, N);
+    var chk = modpow(s, E, N);
+    res.innerHTML =
+      '암호화: ' + v + '<sup>17</sup> mod 3233 = <strong>' + c + '</strong><br>' +
+      '복호화: ' + c + '<sup>413</sup> mod 3233 = <strong>' + back + '</strong>' + (back === m ? ' ✓' : ' ✗') + '<br>' +
+      '서명:   ' + v + '<sup>413</sup> mod 3233 = <strong>' + s + '</strong>, 검증 ' + s + '<sup>17</sup> mod 3233 = <strong>' + chk + '</strong>' + (chk === m ? ' ✓' : ' ✗');
+  }
+  document.getElementById('calc-go').addEventListener('click', calc);
+  inp.addEventListener('keydown', function (e) { if (e.key === 'Enter') calc(); });
+  calc();
+})();
+</script>
+</body>
+</html>
